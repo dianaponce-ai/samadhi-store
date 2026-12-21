@@ -537,13 +537,23 @@ function viewImport() {
   $('#tnimp').onclick = async (e) => {
     let data;
     try { data = JSON.parse($('#tnjson').value); } catch { return toast('Los datos pegados no se pueden leer.', true); }
-    e.target.disabled = true; e.target.textContent = 'Importando…';
+    e.target.disabled = true;
+    // Se manda en tandas para que cada pedido al servidor termine rápido.
+    const cust = data.customers || [], ords = data.orders || [], N = 80;
+    const batches = [];
+    for (let i = 0; i < cust.length; i += N * 2) batches.push({ customers: cust.slice(i, i + N * 2), orders: [] });
+    for (let i = 0; i < ords.length; i += N) batches.push({ customers: [], orders: ords.slice(i, i + N) });
+    const tot = { customers: 0, customersNew: 0, orders: 0, ordersNew: 0, ordersUpdated: 0, skipped: 0 };
     try {
-      const r = await api('/import/tiendanube-ventas', { method: 'POST', body: data });
-      $('#tnres').innerHTML = `<div class="notice ok">Listo: ${r.customers} clientas leídas (${r.customersNew} nuevas) y ${r.orders} ventas (${r.ordersNew} nuevas, ${r.ordersUpdated} actualizadas)${r.skipped ? `, ${r.skipped} sin datos suficientes` : ''}.</div>`;
+      for (const [k, b] of batches.entries()) {
+        e.target.textContent = `Importando… ${k + 1} de ${batches.length}`;
+        const r = await api('/import/tiendanube-ventas', { method: 'POST', body: b });
+        for (const key of Object.keys(tot)) tot[key] += r[key] || 0;
+      }
+      $('#tnres').innerHTML = `<div class="notice ok">Listo: ${tot.customers} clientas leídas (${tot.customersNew} nuevas) y ${tot.orders} ventas (${tot.ordersNew} nuevas, ${tot.ordersUpdated} actualizadas)${tot.skipped ? `, ${tot.skipped} sin datos suficientes` : ''}.</div>`;
       $('#tnjson').value = '';
       tnSum();
-    } catch (err) { $('#tnres').innerHTML = `<div class="notice">${esc(err.message)}</div>`; }
+    } catch (err) { $('#tnres').innerHTML = `<div class="notice">${esc(err.message)} (se cortó en la tanda ${e.target.textContent.replace(/\D+/, '')}; se puede volver a importar, no duplica)</div>`; }
     e.target.disabled = false; e.target.textContent = 'Importar clientas y ventas';
   };
   $('#imp').onclick = async (e) => {
