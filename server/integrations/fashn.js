@@ -4,7 +4,7 @@
 // Sin FASHN_API_KEY queda en modo prueba (muestra la foto y la prenda, sin generar).
 import crypto from 'node:crypto';
 import { config } from '../lib/config.js';
-import { db, all, get, run, getSetting } from '../lib/db.js';
+import { db, all, get, run, getSetting, readFile as readStoredFile } from '../lib/db.js';
 import { HttpError } from '../lib/util.js';
 import { publicGarments } from '../lib/probador.js';
 import { geminiTryOn, resolveKind } from './gemini.js';
@@ -210,6 +210,10 @@ async function loadGarment(url) {
     const r = await fetch(url.replace(/-\d+-\d+\.(webp|jpg|png)$/, '-1024-1024.$1'), { signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw Object.assign(new Error('No pudimos cargar la foto de la prenda.'), { code: 'servicio' });
     return { mimeType: r.headers.get('content-type') || 'image/webp', data: Buffer.from(await r.arrayBuffer()).toString('base64') };
+  }
+  if (url.startsWith('/uploads/')) {
+    const fromDb = readStoredFile(url.slice('/uploads/'.length));
+    if (fromDb) return { mimeType: fromDb.type, data: fromDb.data.toString('base64') };
   }
   const f = url.startsWith('/uploads/') ? path.join(config.dataDir, url) : path.join(ROOT, 'public', url);
   const ext = path.extname(f).slice(1).toLowerCase();

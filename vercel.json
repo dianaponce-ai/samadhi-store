@@ -1,10 +1,27 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "regions": ["gru1"],
+  "regions": [
+    "gru1"
+  ],
   "installCommand": "npm install",
-  "buildCommand": "npm run build:demo",
-  "outputDirectory": "dist/demo",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist/site",
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/uploads/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin/index.html"
+    }
+  ],
   "headers": [
     {
       "source": "/media/(.*)",
@@ -26,11 +43,15 @@
     }
   ],
   "functions": {
-    "api/probador.js": {
-      "maxDuration": 120
-    },
-    "api/email.js": {
-      "maxDuration": 30
+    "api/index.js": {
+      "maxDuration": 300,
+      "includeFiles": "{data/import/**,public/probador/prendas.json,public/probador/planas.json,server/**}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "0 12 * * *"
+    }
+  ]
 }

@@ -3,7 +3,8 @@ const express_json_big = expressJson({ limit: '4mb' });
 import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { all, get, run, tx, getSetting, setSetting } from '../lib/db.js';
+import { all, get, run, tx, getSetting, setSetting, saveFile } from '../lib/db.js';
+import { importTiendanubeSales, importedSummary } from '../lib/import-ventas.js';
 import { config } from '../lib/config.js';
 import { HttpError, slugify, isEmail } from '../lib/util.js';
 import { invalidateCatalog } from '../lib/catalog.js';
@@ -384,14 +385,16 @@ admin.post('/import', onlyAdmin, raw({ type: () => true, limit: '20mb' }), (req,
   invalidateCatalog();
   res.json(stats);
 });
+admin.post('/import/tiendanube-ventas', onlyAdmin, (req, res) => {
+  res.json(importTiendanubeSales(req.body || {}));
+});
+admin.get('/import/tiendanube-ventas', onlyAdmin, (req, res) => res.json(importedSummary()));
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif', 'image/gif': 'gif' };
 admin.post('/uploads', raw({ type: Object.keys(EXT), limit: '12mb' }), (req, res) => {
   const ext = EXT[req.get('content-type')];
   if (!ext || !req.body?.length) throw new HttpError(400, 'Subí una foto en JPG, PNG o WebP de hasta 12 MB.');
-  const dir = path.join(config.dataDir, 'uploads');
-  mkdirSync(dir, { recursive: true });
   const name = `${Date.now().toString(36)}-${crypto.randomBytes(5).toString('hex')}.${ext}`;
-  writeFileSync(path.join(dir, name), req.body);
+  saveFile(name, req.get('content-type'), req.body);
   res.json({ url: `/uploads/${name}` });
 });
 

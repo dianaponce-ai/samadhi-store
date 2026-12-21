@@ -1,11 +1,45 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { config } from './config.js';
 
-mkdirSync(config.dataDir, { recursive: true });
-export const db = new DatabaseSync(process.env.DB_FILE || path.join(config.dataDir, 'samadhi.db'));
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+// Dos formas de guardar los datos:
+// · Archivo local (data/samadhi.db): para un servidor con disco o para probar en la compu.
+// · Turso (base en la nube, compatible con SQLite): para Vercel, donde el disco se borra en cada arranque.
+//   Se usa una réplica local en /tmp que lee rápido; las escrituras van directo a Turso.
+//   Variables: TURSO_DATABASE_URL y TURSO_AUTH_TOKEN (las agrega Vercel al conectar la base; también
+//   se aceptan con un prefijo, ej. SAMADHI_TURSO_DATABASE_URL).
+const envEnding = (suffix) => Object.entries(process.env).find(([k, v]) => (k === suffix || k.endsWith('_' + suffix)) && v)?.[1]?.trim() || '';
+export const tursoUrl = envEnding('TURSO_DATABASE_URL') || envEnding('LIBSQL_URL');
+const tursoToken = envEnding('TURSO_AUTH_TOKEN') || envEnding('LIBSQL_AUTH_TOKEN');
+export const dbKind = tursoUrl ? 'turso' : 'archivo';
+
+function openDb() {
+  if (tursoUrl) {
+    const Database = createRequire(import.meta.url)('libsql');
+    const file = process.env.DB_REPLICA_FILE || path.join(process.env.VERCEL ? '/tmp' : config.dataDir, 'samadhi-replica.db');
+    mkdirSync(path.dirname(file), { recursive: true });
+    const conn = new Database(file, { syncUrl: tursoUrl, authToken: tursoToken });
+    conn.sync();
+    conn.exec('PRAGMA foreign_keys = ON;');
+    return conn;
+  }
+  mkdirSync(config.dataDir, { recursive: true });
+  const conn = new DatabaseSync(process.env.DB_FILE || path.join(config.dataDir, 'samadhi.db'));
+  conn.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  return conn;
+}
+export const db = openDb();
+
+// Con Turso, cada instancia trae los cambios que hicieron las otras antes de atender un pedido.
+let lastSync = Date.now();
+export function syncDb(maxAgeMs = 1500) {
+  if (dbKind !== 'turso' || Date.now() - lastSync < maxAgeMs) return;
+  lastSync = Date.now();
+  try { db.sync(); } catch (e) { console.error('[base] no se pudo sincronizar:', e.message); }
+}
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS settings (
@@ -173,6 +207,13 @@ CREATE TABLE IF NOT EXISTS admin_users (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS files (
+  name TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  data BLOB NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS webhook_log (
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -188,17 +229,19 @@ for (const [table, col, def] of [
   ['customers', 'password_hash', 'TEXT'],
   ['banners', 'video_url', "TEXT NOT NULL DEFAULT ''"],
   ['images', 'color', "TEXT NOT NULL DEFAULT ''"], // foto de un color puntual (vacío: foto general)
+  ['orders', 'source', "TEXT NOT NULL DEFAULT ''"], // 'tiendanube': venta importada (no manda emails ni toca stock)
 ]) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
   if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 }
 
-export const all = (sql, ...p) => db.prepare(sql).all(...p).map((r) => ({ ...r }));
-export const get = (sql, ...p) => {
-  const r = db.prepare(sql).get(...p);
-  return r ? { ...r } : null;
+const clean = (r) => { if (!r) return null; const o = { ...r }; delete o._metadata; return o; };
+export const all = (sql, ...p) => db.prepare(sql).all(...p).map(clean);
+export const get = (sql, ...p) => clean(db.prepare(sql).get(...p));
+export const run = (sql, ...p) => {
+  const r = db.prepare(sql).run(...p);
+  return { changes: Number(r.changes), lastInsertRowid: r.lastInsertRowid };
 };
-export const run = (sql, ...p) => db.prepare(sql).run(...p);
 
 export function tx(fn) {
   db.exec('BEGIN IMMEDIATE');
@@ -268,4 +311,25 @@ function deepMerge(a, b) {
     else a[k] = v;
   }
   return a;
+}
+
+// Sin SESSION_SECRET (ej. en Vercel) se genera una clave una sola vez y se guarda en la base,
+// así todas las instancias firman las sesiones con la misma.
+if (config.ephemeralSecret) {
+  let r = get("SELECT value FROM settings WHERE key = '_session_secret'");
+  if (!r) {
+    run("INSERT OR IGNORE INTO settings(key, value) VALUES('_session_secret', ?)", JSON.stringify(crypto.randomBytes(32).toString('hex')));
+    r = get("SELECT value FROM settings WHERE key = '_session_secret'");
+  }
+  config.sessionSecret = JSON.parse(r.value);
+  config.ephemeralSecret = false;
+}
+
+/** Archivos subidos desde el panel: en disco con archivo local, en la base con Turso. */
+export function saveFile(name, type, buf) {
+  run('INSERT OR REPLACE INTO files(name, type, data) VALUES(?,?,?)', name, type, buf);
+}
+export function readFile(name) {
+  const r = get('SELECT type, data FROM files WHERE name = ?', name);
+  return r ? { type: r.type, data: Buffer.from(r.data) } : null;
 }

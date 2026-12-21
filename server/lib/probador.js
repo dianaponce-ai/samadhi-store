@@ -4,7 +4,7 @@
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { config, ROOT } from './config.js';
-import { db, all, get, run } from './db.js';
+import { db, all, get, run, saveFile } from './db.js';
 import { HttpError } from './util.js';
 
 db.exec(`
@@ -73,10 +73,8 @@ export function saveGarment(productId, b) {
   if (pts.length < 4) throw new HttpError(422, 'No se detectó el cuerpo en la foto de la prenda.');
   const buf = Buffer.from(m[2], 'base64');
   if (buf.length > 3 * 1024 * 1024) throw new HttpError(413, 'La imagen es muy pesada.');
-  const dir = path.join(config.dataDir, 'uploads', 'probador');
-  mkdirSync(dir, { recursive: true });
   const name = `${productId}-${Date.now().toString(36)}.${m[1]}`;
-  writeFileSync(path.join(dir, name), buf);
+  saveFile(`probador/${name}`, `image/${m[1]}`, buf);
   const size = Array.isArray(b.size) ? b.size.map((n) => Math.round(Number(n) || 0)) : [0, 0];
   run(`INSERT INTO tryon_garments(product_id, url, kind, image_index, pts, w, h, quality, status, source) VALUES(?,?,?,?,?,?,?,?,?, 'panel')
        ON CONFLICT(product_id) DO UPDATE SET url = excluded.url, kind = excluded.kind, image_index = excluded.image_index, pts = excluded.pts, w = excluded.w, h = excluded.h,

@@ -513,13 +513,39 @@ async function viewBanners(editId = null) {
 // ── Importar ─────────────────────────────────────────────
 function viewImport() {
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>Importar productos</h1><div class="sub">Desde la exportación de Tiendanube.</div></div></div>
+    <div class="page-head"><div><h1>Importar</h1><div class="sub">Productos, clientas y ventas de Tiendanube.</div></div></div>
     <div class="card form" style="max-width:640px">
       <p>En Tiendanube entrá a <b>Productos → Exportar productos</b> y subí acá el archivo CSV. Se actualizan nombres, precios, promociones y stock por variante; los productos nuevos se agregan. Las fotos que ya cargaste en este panel no se tocan.</p>
       <label class="fl"><span>Archivo CSV</span><input id="csv" type="file" accept=".csv,text/csv"></label>
       <div class="actions"><button class="btn primary" id="imp">Importar</button></div>
       <div id="impres"></div>
+    </div>
+    <div class="card form" style="max-width:640px;margin-top:18px"><h2>Clientas y ventas de Tiendanube</h2>
+      <p>Pegá acá los datos de clientas y ventas leídos del administrador de Tiendanube. Se puede repetir: las clientas se cruzan por email y las ventas por número (quedan como TN-1053). Las ventas importadas no mandan emails, no tocan el stock y no se cancelan solas.</p>
+      <div id="tnsum" class="small muted"></div>
+      <label class="fl"><span>Datos</span><textarea id="tnjson" rows="6" placeholder='{"customers":[…],"orders":[…]}'></textarea></label>
+      <div class="actions"><button class="btn primary" id="tnimp">Importar clientas y ventas</button></div>
+      <div id="tnres"></div>
     </div>`;
+  const tnSum = async () => {
+    try {
+      const r = await api('/import/tiendanube-ventas');
+      $('#tnsum').textContent = r.orders.n ? `Ya importadas: ${r.orders.n} ventas (del ${String(r.orders.desde).slice(0, 10)} al ${String(r.orders.hasta).slice(0, 10)}) y ${r.customers} clientas.` : 'Todavía no se importaron ventas de Tiendanube.';
+    } catch {}
+  };
+  tnSum();
+  $('#tnimp').onclick = async (e) => {
+    let data;
+    try { data = JSON.parse($('#tnjson').value); } catch { return toast('Los datos pegados no se pueden leer.', true); }
+    e.target.disabled = true; e.target.textContent = 'Importando…';
+    try {
+      const r = await api('/import/tiendanube-ventas', { method: 'POST', body: data });
+      $('#tnres').innerHTML = `<div class="notice ok">Listo: ${r.customers} clientas leídas (${r.customersNew} nuevas) y ${r.orders} ventas (${r.ordersNew} nuevas, ${r.ordersUpdated} actualizadas)${r.skipped ? `, ${r.skipped} sin datos suficientes` : ''}.</div>`;
+      $('#tnjson').value = '';
+      tnSum();
+    } catch (err) { $('#tnres').innerHTML = `<div class="notice">${esc(err.message)}</div>`; }
+    e.target.disabled = false; e.target.textContent = 'Importar clientas y ventas';
+  };
   $('#imp').onclick = async (e) => {
     const f = $('#csv').files[0];
     if (!f) return toast('Elegí el archivo CSV.', true);

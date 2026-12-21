@@ -325,7 +325,7 @@ export async function refreshTracking(orderId) {
 /** Cancela pedidos que quedaron esperando pago más de 72 horas. */
 export function expireStaleOrders() {
   const th = Math.max(1, Number(getSetting('payments').transferHours) || 48);
-  const stale = all(`SELECT id, payment_method FROM orders WHERE status='pending_payment' AND (
+  const stale = all(`SELECT id, payment_method FROM orders WHERE source = '' AND status='pending_payment' AND (
       (payment_method != 'transferencia' AND created_at < datetime('now','-72 hours')) OR
       (payment_method = 'transferencia' AND created_at < datetime('now', ?)))`, `-${th} hours`);
   for (const o of stale) {
