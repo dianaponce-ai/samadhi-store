@@ -89,6 +89,18 @@ El repositorio trae `vercel.json`: Vercel corre `npm run build:demo`, que import
 
 Para la tienda real (cobros, pedidos, stock) hace falta un servidor con disco o una base en la nube: ver **Publicarla en samadhistyle.com.ar**.
 
+## Tienda real en Vercel (con base Turso)
+
+Vercel corre `npm run build:vercel` (vidriera y panel como archivos estáticos en `dist/site`) y la API en `api/index.js`. Los datos van a una base **Turso** (SQLite en la nube):
+
+1. En Vercel → proyecto → **Storage** → **Create Database** → **Turso**, y conectala al proyecto en todos los entornos (sin "database branch" por deploy). Vercel agrega `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`.
+2. En **Settings → Environment Variables** agregá `ADMIN_EMAIL` y `ADMIN_PASSWORD` (primer usuario del panel) y las credenciales de Mercado Pago, Andreani, emails y Gemini que uses.
+3. En el primer arranque la tienda carga sola el catálogo de `data/import` si la base está vacía.
+4. Las fotos que se suben desde el panel se guardan en la base. Las tareas automáticas corren con las visitas (cada 10 minutos como mucho) y con un cron diario.
+5. **Panel → Importar → Clientas y ventas de Tiendanube**: pegás los datos leídos del administrador de Tiendanube (nunca los subas a este repositorio, que es público).
+
+Sin Turso, en Vercel la base queda en `/tmp` y se pierde en cada arranque (sirve sólo para vistas previas).
+
 ## Publicarla en samadhistyle.com.ar
 
 Es una app de Node con la base de datos en un archivo (`data/samadhi.db`). Sirve cualquier servicio que corra Node y tenga **disco persistente**: Railway, Render, Fly.io o un servidor propio.
