@@ -17,7 +17,7 @@
     "demo-users": "node --disable-warning=ExperimentalWarning scripts/demo-users.js",
     "build:demo": "node --disable-warning=ExperimentalWarning scripts/import-tiendanube.js && node --disable-warning=ExperimentalWarning scripts/build-preview.js dist/demo/index.html --standalone",
     "probador:instalar": "node --disable-warning=ExperimentalWarning scripts/probador-instalar.js",
-    "build:vercel": "node scripts/build-vercel.js"
+    "build:vercel": "node --disable-warning=ExperimentalWarning scripts/seed-db.js && node scripts/build-vercel.js"
   },
   "dependencies": {
     "express": "^5.1.0",

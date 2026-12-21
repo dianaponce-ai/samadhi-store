@@ -60,21 +60,6 @@ app.use((err, req, res, next) => {
 });
 
 // Primer arranque: si la base está vacía, carga el catálogo que viene en data/import.
-{
-  const { get } = await import('./lib/db.js');
-  const { existsSync, readFileSync } = await import('node:fs');
-  const csv = path.join(ROOT, 'data/import/tiendanube-productos.csv');
-  const fotos = path.join(ROOT, 'data/import/fotos-tiendanube.txt');
-  if (get('SELECT COUNT(*) AS n FROM products').n === 0 && existsSync(csv)) {
-    const { importTiendanube, seedBannersIfEmpty, seedFeaturedIfEmpty, importExtras } = await import('./lib/importer.js');
-    const colores = path.join(ROOT, 'data/import/fotos-colores.txt');
-    const s = importTiendanube(readFileSync(csv), existsSync(fotos) ? readFileSync(fotos, 'utf8') : '', { colorPhotos: existsSync(colores) ? readFileSync(colores, 'utf8') : '' });
-    seedFeaturedIfEmpty();
-    seedBannersIfEmpty();
-    importExtras(path.join(ROOT, 'data/import/productos-extra.json'));
-    console.log(`Catálogo inicial cargado: ${s.products} productos, ${s.images} fotos.`);
-  }
-}
-{ const { seedHeroVideo, seedHeroVideos2 } = await import('./lib/importer.js'); seedHeroVideo(); seedHeroVideos2(); }
-{ const { seedGarments } = await import('./lib/probador.js'); seedGarments(); }
+// En Vercel esto se hace al publicar (scripts/seed-db.js), porque la función tiene que arrancar en segundos.
+if (!process.env.VERCEL) { const { seedDatabase } = await import('./lib/seed.js'); await seedDatabase(); }
 ensureFirstAdmin();

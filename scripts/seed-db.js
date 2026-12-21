@@ -1,0 +1,15 @@
+// Vercel: al publicar, prepara la base Turso (tablas, catálogo inicial si está vacía, portada y probador).
+// Sin Turso no hace nada (la vista previa arma su base en /tmp al arrancar).
+import { dbKind } from '../server/lib/db.js';
+
+if (dbKind !== 'turso') {
+  console.log('Sin base Turso: no hay nada que preparar.');
+} else {
+  const t0 = Date.now();
+  const { seedDatabase } = await import('../server/lib/seed.js');
+  // Las tablas de cada módulo se crean al importarlo.
+  await import('../server/app.js');
+  await seedDatabase({ log: (what) => console.log(`· ${what} listo (${((Date.now() - t0) / 1000).toFixed(1)} s)`) });
+  console.log(`Base Turso lista en ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+}
+process.exit(0);
