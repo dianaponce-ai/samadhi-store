@@ -627,7 +627,8 @@ admin.get('/img-proxy', wrap(async (req, res) => {
 // Copia las fotos del catálogo que siguen en Tiendanube a la base de la tienda, por tandas.
 admin.get('/fotos-tn', onlyAdmin, (req, res) => res.json(fotosTn.status()));
 admin.post('/fotos-tn/copiar', onlyAdmin, wrap(async (req, res) => {
-  const r = await fotosTn.copyBatch(int((req.body || {}).limit, 20));
+  const b = req.body || {};
+  const r = await fotosTn.copyBatch(int(b.limit, 20), { part: int(b.part, 0), parts: int(b.parts, 1) });
   invalidateCatalog();
   res.json(r);
 }));

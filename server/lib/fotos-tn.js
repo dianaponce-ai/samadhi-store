@@ -6,7 +6,7 @@
  * y /uploads/tn/<archivo>-480.webp, y todas las referencias se cambian a la de 1024.
  * Se puede correr varias veces: sigue desde donde quedó.
  */
-import { all, runBatch, saveFile } from './db.js';
+import { all, runBatch } from './db.js';
 
 const TN = /^https:\/\/acdn(-us)?\.mitiendanube\.com\//;
 const LIKE = '%mitiendanube.com/%';
@@ -45,8 +45,13 @@ export function status() {
 }
 
 /** Copia hasta `limit` fotos pendientes. Devuelve cuántas copió, cuáles fallaron y cuántas quedan. */
-export async function copyBatch(limit = 20) {
-  const urls = pendingUrls().slice(0, Math.max(1, Math.min(60, limit)));
+// Reparte las fotos pendientes en `parts` grupos para copiarlas en paralelo sin pisarse.
+const partOf = (u, parts) => { let h = 0; for (const ch of u) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % parts; };
+
+export async function copyBatch(limit = 20, { part = 0, parts = 1 } = {}) {
+  parts = Math.max(1, Math.min(16, parts | 0));
+  const urls = pendingUrls().filter((u) => parts === 1 || partOf(u, parts) === part).slice(0, Math.max(1, Math.min(60, limit)));
+  const files = [];
   const done = [];
   const failed = [];
   await Promise.all(urls.map(async (u) => {
@@ -56,13 +61,22 @@ export async function copyBatch(limit = 20) {
       try { small = await grab(sizedTn(u, 480)); } catch { /* si no hay versión chica, se usa la grande */ }
       const ext = /png/.test(big.type) ? 'png' : /jpe?g/.test(big.type) ? 'jpg' : 'webp';
       const base = `tn/${localBase(u)}`;
-      saveFile(`${base}-1024.${ext}`, big.type, big.buf);
-      saveFile(`${base}-480.${ext}`, (small || big).type, (small || big).buf);
+      files.push([`${base}-1024.${ext}`, big.type, big.buf], [`${base}-480.${ext}`, (small || big).type, (small || big).buf]);
       done.push([u, `/uploads/${base}-1024.${ext}`]);
     } catch (e) {
       failed.push({ url: u, error: String(e.message || e) });
     }
   }));
+  // Se guardan en pocas escrituras (cada escritura a la base remota tarda): grupos de hasta ~3 MB.
+  let group = [];
+  let bytes = 0;
+  const flush = () => { if (group.length) runBatch(group, group.length); group = []; bytes = 0; };
+  for (const [name, type, buf] of files) {
+    if (bytes + buf.length > 1.5e6) flush();
+    group.push(['INSERT OR REPLACE INTO files(name, type, data) VALUES(?,?,?)', name, type, buf]);
+    bytes += buf.length;
+  }
+  flush();
   const stmts = [];
   for (const [u, local] of done) for (const [t, c] of REFS) stmts.push([`UPDATE ${t} SET ${c} = ? WHERE ${c} = ?`, local, u]);
   if (stmts.length) runBatch(stmts);
