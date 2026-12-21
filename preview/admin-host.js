@@ -12,7 +12,7 @@ root.innerHTML = `<style>${window.__ADMIN_CSS}
 .demo-flag { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 10px; align-items: center; background: var(--ink); color: var(--panel); padding: 7px 8px 7px 14px; border-radius: 999px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.18); white-space: nowrap; }
 .demo-flag button { background: color-mix(in srgb, var(--panel) 18%, transparent); color: var(--panel); border-radius: 999px; padding: 4px 10px; font-size: 12px; }
 </style><div class="admin-shell">${window.__ADMIN_HTML}</div>
-<div class="demo-flag">Vista previa · datos de ejemplo <button id="demoBack">Volver a la tienda</button><button id="demoReset">Reiniciar datos</button></div>`;
+<div class="demo-flag">Vista previa · los cambios quedan solo en este navegador <button id="demoBack">Volver a la tienda</button><button id="demoReset">Reiniciar datos</button></div>`;
 
 function close(logout) {
   host.hidden = true;

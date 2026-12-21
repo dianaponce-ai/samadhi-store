@@ -1,6 +1,6 @@
 // Servidor de prueba para la vista previa: responde las mismas rutas que server/ pero en el navegador,
-// con el catálogo real y pedidos de ejemplo. Los cambios se guardan solo en este navegador.
-const KEY = 'samadhi-demo-v11';
+// con el catálogo real de Tiendanube y sin datos de prueba. Los cambios se guardan solo en este navegador.
+const KEY = 'samadhi-demo-v12';
 const SEED = window.SAMADHI_EMBED;
 const DEMO_USERS = window.__SAMADHI_DEMO_USERS;
 
@@ -28,7 +28,7 @@ function seedState() {
 }
 function seedStateInner() {
   const st = {
-    v: 11,
+    v: 12,
     products: SEED.products.map((p, i) => ({
       id: p.id, slug: p.slug, name: p.name, ref_code: p.ref || '', description: p.desc || '', collection: p.collection || '',
       visible: 1, featured: p.featured ? 1 : 0, free_shipping: p.freeShipping ? 1 : 0, position: i, weight_kg: 0.5, height_cm: 5, width_cm: 30, depth_cm: 30,
@@ -39,47 +39,23 @@ function seedStateInner() {
     banners: SEED.banners.map((b, i) => ({ ...b, position: i, active: 1 })),
     settings: {
       store: { name: 'Samadhi Style', tagline: 'Lo auténtico también se viste.', email: '', phone: '', whatsapp: SEED.store.whatsapp || '', instagram: SEED.store.instagram || '', address: '', announcement: SEED.store.announcement || '', spaUrl: SEED.store.spaUrl || 'https://casa-samadhi.vercel.app' },
-      shipping: { pickupEnabled: true, pickupAddress: 'La Plata (dirección de ejemplo)', pickupHours: 'Lunes a sábado de 10 a 19', freeShippingFrom: 0, andreaniDomicilio: true, andreaniSucursal: true, extraHandling: 0,
+      shipping: { pickupEnabled: true, pickupAddress: '', pickupHours: 'Lunes a sábado de 10 a 19', freeShippingFrom: 0, andreaniDomicilio: true, andreaniSucursal: true, extraHandling: 0,
         origin: { calle: '', numero: '', codigoPostal: '', localidad: '', region: 'AR-B', pais: 'Argentina' }, sender: { nombreCompleto: 'Samadhi Style', email: '', documentoTipo: 'CUIT', documentoNumero: '', telefono: '' } },
-      payments: { installments: 3, transferEnabled: true, transferDiscount: 10, bankHolder: 'Samadhi Style (ejemplo)', bankName: 'Banco de ejemplo', bankCbu: '0000003100000000000001', bankAlias: 'SAMADHI.STYLE.EJEMPLO', transferHours: 48 },
+      payments: { installments: 3, transferEnabled: true, transferDiscount: 10, bankHolder: '', bankName: '', bankCbu: '', bankAlias: '', transferHours: 48 },
       checkout: { requireDni: true, orderPrefix: 'S', nextOrderNumber: 1001 },
       tryon: { enabled: true, engine: 'gemini', dailyLimit: 1000, perHour: 100, mode: 'balanced', hiddenCategories: null, requireLogin: true },
       content: { ...window.__CONTENT.CONTENT_DEFAULTS, faq: window.__CONTENT.CONTENT_DEFAULTS.faq.map((x) => ({ ...x })) },
       emails: { enabled: Object.fromEntries(Object.keys(window.__EMAIL.TEMPLATES).map((k) => [k, true])), paymentReminderHours: 24, transferReminderHoursBefore: 12, pickupReminderDays: 3, cartReminder1Hours: 1, cartReminder2Hours: 48, staffEmails: 'admin@samadhistyle.com.ar' },
     },
-    staff: DEMO_USERS.filter((u) => u.kind === 'staff').map((u, i) => ({ id: i + 1, email: u.email, name: u.name, role: u.role, password: u.password, created_at: sqlDate() })),
-    customers: [], orders: [], coupons: [
-      { id: 1, code: 'BIENVENIDA10', kind: 'percent', value: 10, min_subtotal: 0, max_uses: null, uses: 3, starts_at: null, ends_at: null, active: 1 },
-      { id: 2, code: 'ENVIOGRATIS', kind: 'free_shipping', value: 0, min_subtotal: 150000, max_uses: 50, uses: 7, starts_at: null, ends_at: null, active: 1 },
-    ],
+    staff: DEMO_USERS.filter((u) => u.kind === 'staff' && u.role === 'admin').map((u, i) => ({ id: i + 1, email: u.email, name: u.name, role: u.role, password: u.password, created_at: sqlDate() })),
+    customers: [], orders: [], coupons: [],
     webhooks: [], carts: [], emails: [], resets: [], withdrawals: [], tryons: [],
     garments: Object.fromEntries(Object.entries(SEED.tryon?.garments || {}).map(([id, g]) => [id, { ...g, status: 'aprobada', source: 'catálogo' }])), lince: { settings: { autoMinutes: 15, updatePrices: false }, since: null, syncs: [] },
-    ids: { order: 0, customer: 0, coupon: 2, banner: 100, category: 1000, product: 100000, variant: 1000000, staff: 10, event: 0, cart: 0, email: 0 },
+    ids: { order: 0, customer: 0, coupon: 0, banner: 100, category: 1000, product: 100000, variant: 1000000, staff: 10, event: 0, cart: 0, email: 0 },
     session: { staff: null, customer: null },
   };
-  const cu = DEMO_USERS.find((u) => u.kind === 'customer');
-  addCustomer(st, { email: cu.email, name: cu.name, phone: cu.phone, dni: cu.dni, password: cu.password });
-  seedHistory(st);
-  seedOrders(st);
-  seedCarts(st);
-  { // Uso del probador en los últimos 30 días (para la sección del panel).
-    const r = rnd(77), pool = st.products.filter((p) => p.visible && p.images.length && !/acces|bolso|cintur/i.test(p.name));
-    for (let i = 0; i < 140; i++) {
-      const p = pool[Math.floor(r() ** 2 * pool.length)];
-      const cu = st.customers.length && r() < 0.8 ? st.customers[Math.floor(r() * Math.min(18, st.customers.length))] : null;
-      st.tryons.push({ id: i + 1, at: sqlDate(new Date(Date.now() - r() * 30 * 864e5)), product_id: p.id, status: r() < 0.06 ? 'error' : 'lista', ms: 6500 + Math.round(r() * 4000), added: r() < 0.27 ? 1 : 0, customer_id: cu?.id || null });
-    }
-    // Clienta para probar el envío de emails (Diana): se probó algunas prendas hace poco.
-    const did = addCustomer(st, { email: 'diana@nifty-agency.com', name: 'Diana Ponce Atencio', phone: '', created_at: sqlDate(new Date(Date.now() - 2 * 864e5)) });
-    const picks = ['vestido-juana', 'blazer-july', 'blazer-lola', 'wide-leg'].map((k) => pool.find((p) => p.slug.startsWith(k))).filter(Boolean);
-    picks.forEach((p, k) => st.tryons.push({ id: st.tryons.length + 1, at: sqlDate(new Date(Date.now() - (k + 1) * 3 * 3600e3)), product_id: p.id, status: 'lista', ms: 9000, added: k === 1 ? 1 : 0, customer_id: did }));
-  }
-  { // Un arrepentimiento de ejemplo, para ver la sección en el panel.
-    const o = st.orders.filter((x) => x.status === 'delivered' && x.email.endsWith('@ejemplo.com')).at(-1);
-    if (o) st.withdrawals.push({ id: 1, code: 'ARR-K7Q2MX', order_id: o.id, order_number: o.number, name: o.name, email: o.email, reason: 'El talle me quedó grande.', status: 'nuevo', created_at: sqlDate(new Date(Date.now() - 5 * 3600e3)) });
-  }
-  st.lince.since = sqlDate(new Date(Date.now() - 3 * 864e5));
-  linceApply(st, linceMock(st), 'automática (prueba)', sqlDate(new Date(Date.now() - 40 * 60e3)));
+  // Sin datos de prueba: ni pedidos, ni clientas, ni carritos, ni cupones de ejemplo.
+  st.lince.since = sqlDate();
   return st;
 }
 
@@ -87,121 +63,6 @@ function addCustomer(st, c) {
   const id = ++st.ids.customer;
   st.customers.push({ id, email: c.email, name: c.name, phone: c.phone || '', dni: c.dni || '', notes: '', password: c.password || null, created_at: c.created_at || sqlDate() });
   return id;
-}
-
-// Historial de un año (pedidos ya entregados) para que Estadísticas tenga algo que mostrar.
-function seedHistory(st) {
-  const r = rnd(4242);
-  const first = ['Lucía', 'Martina', 'Carolina', 'Valentina', 'Florencia', 'Agustina', 'Camila', 'Julieta', 'Paula', 'Sofía', 'Mercedes', 'Inés', 'Rocío', 'Belén', 'Micaela', 'Natalia', 'Romina', 'Daniela', 'Victoria', 'Lara', 'Antonella', 'Josefina', 'Milagros', 'Pilar'];
-  const last = ['Fernández', 'Gómez', 'Ruiz', 'Sosa', 'Díaz', 'Pérez', 'Romero', 'Álvarez', 'Medina', 'Herrera', 'Castro', 'Aguirre', 'López', 'Benítez', 'Molina', 'Torres', 'Ortiz', 'Silva'];
-  const provs = [['La Plata', 'Buenos Aires', 7], ['CABA', 'CABA', 4], ['Mar del Plata', 'Buenos Aires', 2], ['Córdoba', 'Córdoba', 2], ['Rosario', 'Santa Fe', 2], ['Mendoza', 'Mendoza', 1], ['Neuquén', 'Neuquén', 1], ['Tucumán', 'Tucumán', 1]];
-  const provPick = () => { let t = r() * provs.reduce((a, x) => a + x[2], 0); for (const p of provs) if ((t -= p[2]) < 0) return p; return provs[0]; };
-  const pool = st.products.filter((p) => p.images.length);
-  const people = Array.from({ length: 140 }, (_, i) => { const n = `${first[i % first.length]} ${last[Math.floor(r() * last.length)]}`; return { name: n, email: `${slugify(n).replace('-', '.')}${i}@ejemplo.com` }; });
-  const now = Date.now();
-  for (let day = 400; day >= 2; day--) {
-    const at = new Date(now - day * 864e5);
-    const m = at.getUTCMonth(), wd = at.getUTCDay();
-    // Más ventas en diciembre, en octubre (Día de la Madre) y en mayo; fines de semana un poco más.
-    const season = m === 11 ? 2.1 : m === 9 ? 1.7 : m === 4 ? 1.4 : m === 0 || m === 1 ? 0.7 : 1;
-    const growth = 0.75 + 0.5 * (1 - day / 400);
-    const lambda = 1.15 * season * growth * (wd === 0 || wd === 6 ? 1.25 : 1);
-    let n = 0; for (let L = Math.exp(-lambda), p = 1; (p *= r()) > L; ) n++;
-    for (let k = 0; k < n; k++) {
-      const who = people[Math.floor(r() ** 1.6 * people.length)]; // algunas compran varias veces
-      let cust = st.customers.find((c) => c.email === who.email);
-      const cid = cust ? cust.id : addCustomer(st, { email: who.email, name: who.name, phone: '221' + String(4000000 + Math.floor(r() * 999999)), dni: String(25000000 + Math.floor(r() * 15000000)), created_at: sqlDate(at) });
-      const items = [];
-      for (let q = 1 + (r() < 0.35 ? 1 : 0) + (r() < 0.1 ? 1 : 0); q > 0; q--) {
-        const p = pool[Math.floor(r() ** 1.3 * pool.length)], v = p.variants[Math.floor(r() * p.variants.length)];
-        items.push({ id: items.length + 1, product_id: p.id, variant_id: v.id, name: p.name, variant_label: [v.color, v.size && `Talle ${v.size}`].filter(Boolean).join(' · '), sku: '', image: p.images[0] || '', unit_price: v.promo_price ?? v.price, qty: 1 });
-      }
-      const transfer = r() < 0.3, retiro = r() < 0.22, [loc, prov] = retiro ? ['La Plata', 'Buenos Aires'] : provPick();
-      const method = retiro ? 'retiro' : r() < 0.7 ? 'andreani_domicilio' : 'andreani_sucursal';
-      const subtotal = items.reduce((a, x) => a + x.unit_price, 0);
-      const coupon = !transfer && r() < 0.08 ? 'BIENVENIDA10' : '';
-      const discount = transfer ? Math.round(subtotal * 0.1) : coupon ? Math.round(subtotal * 0.1) : 0;
-      const ship = retiro ? 0 : subtotal >= 150000 && r() < 0.5 ? 0 : [6200, 7400, 9800][Math.floor(r() * 3)];
-      const created = new Date(at.getTime() + (10 + r() * 12) * 3600e3 - 3 * 3600e3);
-      const fate = r();
-      const status = fate < 0.06 ? 'cancelled' : fate < 0.08 ? 'refunded' : 'delivered';
-      const paid = status !== 'cancelled';
-      const s2 = st.settings.checkout;
-      st.orders.push({
-        id: ++st.ids.order, number: `${s2.orderPrefix}-${s2.nextOrderNumber++}`, token: token(), customer_id: cid, email: who.email, name: who.name, phone: '', dni: '',
-        status, payment_status: paid ? 'approved' : 'pending', payment_id: '', payment_method: paid ? (transfer ? 'transferencia' : ['visa', 'master', 'account_money', 'debvisa'][Math.floor(r() * 4)]) : '', mp_preference_id: '',
-        subtotal, discount, shipping_cost: ship, total: subtotal - discount + ship, coupon_code: coupon, shipping_method: method,
-        shipping_address: { cp: '', calle: '', numero: '', piso: '', depto: '', localidad: loc, provincia: prov, referencia: '' }, shipping_branch: '', andreani_number: '', tracking_status: '', tracking_events: [],
-        customer_note: '', internal_note: '', stock_applied: 0, lince_at: sqlDate(created), created_at: sqlDate(created), paid_at: paid ? sqlDate(new Date(created.getTime() + 20 * 60e3)) : null, shipped_at: null,
-        items, events: [{ id: ++st.ids.event, kind: 'created', message: 'Pedido de ejemplo (historial)', at: sqlDate(created) }],
-      });
-    }
-  }
-}
-
-// Pedidos de ejemplo de los últimos 30 días (marcados con email @ejemplo.com).
-function seedOrders(st) {
-  const r = rnd(20261021);
-  const names = ['Lucía Fernández', 'Martina Gómez', 'Carolina Ruiz', 'Valentina Sosa', 'Florencia Díaz', 'Agustina Pérez', 'Camila Romero', 'Julieta Álvarez', 'Paula Medina', 'Sofía Herrera', 'Mercedes Castro', 'Inés Aguirre'];
-  const cps = [['1900', 'La Plata', 'Buenos Aires'], ['1425', 'CABA', 'CABA'], ['1636', 'Olivos', 'Buenos Aires'], ['5000', 'Córdoba', 'Córdoba'], ['2000', 'Rosario', 'Santa Fe'], ['7600', 'Mar del Plata', 'Buenos Aires']];
-  const pool = st.products.filter((p) => p.variants.some((v) => v.stock === null || v.stock > 0) && p.images.length);
-  const plan = [
-    ['delivered', 28], ['delivered', 25], ['delivered', 21], ['shipped', 17], ['delivered', 14], ['shipped', 9], ['delivered', 8], ['shipped', 5],
-    ['preparing', 3], ['paid', 2], ['paid', 1], ['pending_payment', 0.3], ['cancelled', 6], ['ready_pickup', 1.5], ['paid', 0.1],
-  ];
-  const cliente = st.customers[0];
-  plan.forEach(([status, daysAgo], i) => {
-    const mine = i === 3 || i === 13; // dos pedidos de la clienta de prueba
-    const name = mine ? cliente.name : names[i % names.length];
-    const email = mine ? cliente.email : `${slugify(name).replace('-', '.')}@ejemplo.com`;
-    let customer = st.customers.find((c) => c.email === email);
-    const cid = customer ? customer.id : addCustomer(st, { email, name, phone: '221' + String(4000000 + Math.floor(r() * 999999)), dni: String(25000000 + Math.floor(r() * 15000000)), created_at: sqlDate(new Date(Date.now() - (daysAgo + 2) * 864e5)) });
-    const n = 1 + Math.floor(r() * 2.4);
-    const items = [];
-    for (let k = 0; k < n; k++) {
-      const p = pool[Math.floor(r() * pool.length)];
-      const v = p.variants.find((x) => x.stock === null || x.stock > 0) || p.variants[0];
-      items.push({ product_id: p.id, variant_id: v.id, name: p.name, variant_label: [v.color, v.size && `Talle ${v.size}`, v.other].filter(Boolean).join(' · '), sku: v.sku, image: p.images[0] || '', unit_price: v.promo_price ?? v.price, qty: 1 });
-    }
-    const method = status === 'ready_pickup' ? 'retiro' : ['andreani_domicilio', 'andreani_domicilio', 'andreani_sucursal'][Math.floor(r() * 3)];
-    const [cp, loc, prov] = mine ? cps[0] : cps[Math.floor(r() * cps.length)];
-    const transfer = i % 4 === 1;
-    const subtotal = items.reduce((a, x) => a + x.unit_price * x.qty, 0);
-    const discount = transfer ? Math.round(subtotal * 0.1) : 0;
-    const shipping = method === 'retiro' ? 0 : [6200, 7400, 9800][Math.floor(r() * 3)];
-    const created = new Date(Date.now() - daysAgo * 864e5);
-    const o = baseOrder(st, {
-      customer_id: cid, email, name, phone: '2215046554', dni: '30111222', items, subtotal, discount, shipping_cost: shipping, method,
-      address: { cp, calle: 'Calle de ejemplo', numero: String(100 + Math.floor(r() * 1800)), piso: '', depto: '', localidad: loc, provincia: prov, referencia: '' },
-      payment_method: transfer ? 'transferencia' : '', created, branch: method === 'andreani_sucursal' ? `Sucursal Andreani ${loc}` : '',
-    });
-    if (status !== 'pending_payment' && status !== 'cancelled') {
-      o.payment_status = 'approved'; o.payment_id = transfer ? '' : String(1300000000 + Math.floor(r() * 9e8)); o.payment_method = transfer ? 'transferencia' : ['visa', 'master', 'account_money'][Math.floor(r() * 3)];
-      o.paid_at = sqlDate(new Date(created.getTime() + 15 * 60e3)); o.stock_applied = 1;
-      event(st, o, 'payment', transfer ? 'Transferencia recibida (marcado por el equipo)' : `Mercado Pago: Aprobado (pago ${o.payment_id})`, o.paid_at);
-      mailOrder(st, 'payment_approved', o, {}, o.paid_at);
-      mailStaff(st, 'staff_new_order', o, {}, o.paid_at);
-    }
-    if (['shipped', 'delivered'].includes(status) && method !== 'retiro') {
-      o.andreani_number = '3600' + String(Math.floor(r() * 1e11)).padStart(11, '0');
-      o.shipped_at = sqlDate(new Date(created.getTime() + 864e5));
-      event(st, o, 'shipping', `Envío Andreani creado: ${o.andreani_number}`, o.shipped_at);
-      o.tracking_events = [{ fecha: o.shipped_at, estado: 'Ingreso al circuito operativo', sucursal: 'La Plata' }, { fecha: sqlDate(new Date(created.getTime() + 2 * 864e5)), estado: 'En viaje', sucursal: 'Centro de distribución' }];
-      if (status === 'delivered') o.tracking_events.push({ fecha: sqlDate(new Date(created.getTime() + 3 * 864e5)), estado: 'Entregado', sucursal: loc });
-      o.tracking_status = o.tracking_events.at(-1).estado;
-      mailOrder(st, 'order_shipped', o, { tracking: { number: o.andreani_number, url: '#' } }, o.shipped_at);
-      if (status === 'delivered') mailOrder(st, 'order_delivered', o, {}, o.tracking_events.at(-1).fecha);
-    }
-    if (status === 'ready_pickup') { o.ready_at = sqlDate(new Date(created.getTime() + 864e5 * 0.5)); mailOrder(st, 'order_ready_pickup', o, pickupCtx(st), o.ready_at); }
-    if (status === 'pending_payment' && transfer) mailStaff(st, 'staff_transfer_pending', o, {}, o.created_at);
-    if (status === 'cancelled') {
-      const at = sqlDate(new Date(created.getTime() + 72 * 3600e3));
-      event(st, o, 'status', 'Cancelado automáticamente: no se pagó en 72 horas.', at);
-      mailOrder(st, 'payment_reminder', o, {}, sqlDate(new Date(created.getTime() + 24 * 3600e3)));
-      mailOrder(st, 'order_cancelled', o, { reason: 'porque no se registró el pago a tiempo' }, at);
-    }
-    o.status = status;
-  });
 }
 
 function baseOrder(st, d) {
@@ -264,26 +125,6 @@ function realSend(st, key, to, ctx, loud = false) {
 const mailOrder = (st, key, o, extra = {}, at) => mailLog(st, key, o.email, { ...orderMailCtx(o), ...extra }, at, o.id);
 const mailStaff = (st, key, o, extra = {}, at) => { for (const to of String(st.settings.emails.staffEmails || '').split(/[,;\s]+/).filter((x) => x.includes('@'))) mailLog(st, key, to, { ...orderMailCtx(o), ...extra }, at, o?.id); };
 
-// Bolsas de ejemplo para la sección Carritos.
-function seedCarts(st) {
-  const pool = st.products.filter((p) => p.images.length && p.variants.some((v) => v.stock === null || v.stock > 0));
-  const pick = (i) => { const p = pool[(i * 37) % pool.length]; const v = p.variants.find((x) => x.stock === null || x.stock > 0); return { variant_id: v.id, qty: 1 }; };
-  const plan = [
-    ['Paula Medina', 'paula.medina@ejemplo.com', [pick(1), pick(2)], 5, 1, 'active'],
-    ['Sofía Herrera', 'sofia.herrera@ejemplo.com', [pick(3)], 0.6, 0, 'active'],
-    ['Camila Romero', 'camila.romero@ejemplo.com', [pick(4), pick(5), pick(6)], 60, 2, 'active'],
-    ['Inés Aguirre', 'ines.aguirre@ejemplo.com', [pick(7)], 30, 1, 'converted'],
-    ['Mercedes Castro', 'mercedes.castro@ejemplo.com', [pick(8)], 400, 2, 'expired'],
-  ];
-  for (const [name, email, items, hoursAgo, reminders, status] of plan) {
-    const updated = sqlDate(new Date(Date.now() - hoursAgo * 3600e3));
-    const c = { id: ++st.ids.cart, token: token(), email, name, items, status, reminders, last_reminder_at: null, order_id: null, created_at: updated, updated_at: updated };
-    if (reminders >= 1) { c.last_reminder_at = sqlDate(new Date(Date.now() - (hoursAgo - 1) * 3600e3)); mailLog(st, 'cart_reminder_1', email, cartMailCtx(st, c), c.last_reminder_at); }
-    if (reminders >= 2) { c.last_reminder_at = sqlDate(new Date(Date.now() - (hoursAgo - 48) * 3600e3)); mailLog(st, 'cart_reminder_2', email, cartMailCtx(st, c), c.last_reminder_at); }
-    if (status === 'converted') { const o = st.orders.find((x) => x.status === 'paid'); if (o) c.order_id = o.id; }
-    st.carts.push(c);
-  }
-}
 function cartMailCtx(st, c) {
   const items = c.items.map((i) => { for (const p of st.products) { const v = p.variants.find((x) => x.id === i.variant_id); if (v) return { name: p.name, variant_label: [v.color, v.size && `Talle ${v.size}`].filter(Boolean).join(' · '), qty: i.qty, unit_price: v.promo_price ?? v.price, image: p.images[0] || '', stock: v.stock }; } return null; }).filter(Boolean);
   return { name: c.name, cart: { items, total: items.reduce((a, i) => a + i.unit_price * i.qty, 0) }, links: { cart: '?carrito=' + c.token } };
@@ -292,7 +133,7 @@ function event(st, o, kind, message, at) { o.events.unshift({ id: ++st.ids.event
 
 let S;
 function load() {
-  try { const raw = localStorage.getItem(KEY); if (raw) { const st = JSON.parse(raw); if (st.v === 9 && st.products?.length === SEED.products.length) return st; } } catch {}
+  try { const raw = localStorage.getItem(KEY); if (raw) { const st = JSON.parse(raw); if (st.v === 12 && st.products?.length === SEED.products.length) return st; } } catch {}
   return seedState();
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
@@ -573,12 +414,8 @@ function storeRoute(method, path, q, b) {
   if (path === '/api/tryon/added') { const t = S.tryons.find((x) => x.id === Number(b.log)); if (t) t.added = 1; return { ok: true }; }
   if (path === '/api/reviews') {
     if (!S.settings.content.reviewsEnabled) return { enabled: false };
-    // Vista previa: sin ficha de Google conectada. Tarjetas marcadas como "Ejemplo" para ver el diseño.
-    return { enabled: true, connected: false, writeUrl: '', examples: [
-      { author: 'Clienta de ejemplo', rating: 5, text: 'Así se ve una reseña de cinco estrellas: el texto que la clienta escribió en Google, con su nombre y su foto.' },
-      { author: 'Reseña de ejemplo', rating: 4, text: 'Las reseñas largas se cortan con puntos suspensivos y el link de abajo lleva a todas las reseñas en Google Maps.' },
-      { author: 'Ejemplo', rating: 5, text: 'Google entrega hasta cinco reseñas de la ficha. Desde el panel podés elegir mostrar sólo las de 4 o 5 estrellas.' },
-    ] };
+    // Sin ficha de Google conectada, la sección no se muestra.
+    return { enabled: false };
   }
   if (path === '/api/shipping/quote') {
     const cp = digits(b.cp).slice(0, 4);

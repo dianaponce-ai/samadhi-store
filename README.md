@@ -1,6 +1,6 @@
 # Samadhi Style · tienda online
 
-Tienda propia para **samadhistyle.com.ar**: vidriera con la identidad de Samadhi, panel de administración, cobros con **Mercado Pago** y envíos con **Andreani**. Viene cargada con el catálogo exportado de Tiendanube (225 prendas publicadas, 355 en total) y las fotos de cada producto.
+Tienda propia para **samadhistyle.com.ar**: vidriera con la identidad de Samadhi, panel de administración, cobros con **Mercado Pago** y envíos con **Andreani**. Viene cargada con el catálogo de Tiendanube al 21/12/2026 (140 prendas publicadas, 199 en total) y las fotos de cada producto.
 
 ## Qué incluye
 
@@ -81,7 +81,7 @@ Para despachar: en el pedido pagado tocá **Crear envío en Andreani**, después
 
 ## Demo en Vercel (dominio temporal)
 
-El repositorio trae `vercel.json`: Vercel corre `npm run build:demo`, que importa el catálogo y arma la **versión demo** (la misma de la vista previa) en `dist/demo`. Tienda, panel con los tres usuarios de prueba y probador en modo prueba funcionan con datos de ejemplo guardados en el navegador de cada visitante; no cobra ni guarda pedidos reales. Las fotos se cargan desde el CDN de Tiendanube.
+El repositorio trae `vercel.json`: Vercel corre `npm run build:demo`, que importa el catálogo y arma la **versión demo** (la misma de la vista previa) en `dist/demo`. Tienda, panel (usuario administrador) y probador en modo prueba funcionan sin datos de prueba: arranca sin pedidos, clientas, carritos ni cupones, y lo que se cargue queda solo en el navegador de cada visitante; no cobra ni guarda pedidos reales. Las fotos se cargan desde el CDN de Tiendanube.
 
 1. En [vercel.com](https://vercel.com) → **Add New → Project** → importá este repositorio de GitHub.
 2. Dejá todo como viene (Vercel lee `vercel.json`) y tocá **Deploy**. Queda en `https://<proyecto>.vercel.app`.
@@ -171,6 +171,8 @@ Imagen fotorrealista en unos 8 segundos, 1 crédito por prueba. Creá una cuenta
 Mientras sigas cargando productos en Tiendanube, exportá el CSV (*Productos → Exportar*) y subilo en el panel en **Importar**. Se actualizan precios, promociones y stock por variante y se agregan los productos nuevos.
 
 Para reemplazar el catálogo entero, poné el CSV en `data/import/tiendanube-productos.csv` y corré `npm run import`: el archivo manda y **se borran los productos que no estén en él** (con `npm run import -- --conservar` no se borra nada). Los pedidos viejos no se pierden porque guardan nombre y talle.
+
+**Desde el administrador de Tiendanube (con fotos).** `data/import/tiendanube-api.json` es el catálogo leído del administrador (productos, variantes, precios, stock, categorías y fotos). `node scripts/tiendanube-desde-api.js` arma con él el CSV, `fotos-tiendanube.txt` y `fotos-colores.txt`; después corré `npm run import` (o hacé push y Vercel lo importa solo).
 
 **Fotos por color.** `data/import/fotos-colores.txt` dice qué foto corresponde a cada color (la que Tiendanube asigna a cada variante). Al elegir un color, la tienda y el probador muestran primero esa foto y ocultan las de los otros colores. En el panel, cada foto de un producto con varios colores tiene un selector para atarla a un color.
 

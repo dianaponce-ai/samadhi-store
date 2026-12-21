@@ -25,12 +25,12 @@ const json = async (p, opts = {}) => { const r = await fetch(B + p, { ...opts, h
 
 test('el catálogo trae los productos visibles con fotos', async () => {
   const { data } = await json('/api/catalog');
-  assert.equal(data.products.length, 225); // los visibles de la exportación de Tiendanube, sin productos de prueba
-  assert.equal(data.products.filter((p) => p.images.length).length, 225);
+  assert.equal(data.products.length, 140); // los visibles del catálogo de Tiendanube (21/12/2026), sin productos de prueba
+  assert.equal(data.products.filter((p) => p.images.length).length, 140);
   // Fotos por color: al elegir el color, la tienda muestra primero su foto.
-  const juana = data.products.find((p) => p.slug === 'vestido-juana-ogrvt');
-  assert.deepEqual(Object.keys(juana.colorImages).sort(), ['Chocolate', 'Negro']);
-  assert.ok(data.products.filter((p) => Object.keys(p.colorImages).length > 1).length >= 75);
+  const malibu = data.products.find((p) => p.slug === 'short-malibu-p78gq');
+  assert.deepEqual(Object.keys(malibu.colorImages).sort(), ['Beige', 'Blanco', 'Negro', 'Verde Oliva']);
+  assert.ok(data.products.filter((p) => Object.keys(p.colorImages).length > 1).length >= 40);
   assert.ok(data.banners.length >= 3);
 });
 
@@ -304,7 +304,7 @@ test('probador: motor propio con prendas preparadas y FASHN en modo prueba', asy
   assert.equal(cat.tryon.enabled, true);
   assert.equal(cat.tryon.engine, 'samadhi');
   const ids = Object.keys(cat.tryon.garments);
-  assert.ok(ids.length >= 50, 'vienen prendas preparadas con el catálogo');
+  assert.ok(ids.length >= 40, 'vienen prendas preparadas con el catálogo');
   const g = cat.tryon.garments[ids[0]];
   assert.ok(['top', 'bottom', 'full'].includes(g.kind) && g.pts.length >= 4 && g.url.startsWith('/probador/'));
   assert.equal((await fetch(B + g.url)).status, 200);

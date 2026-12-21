@@ -701,7 +701,8 @@ function openCart() { if (co.step === 'done') { co.step = 'bag'; co.order = null
 // ── Ingreso y Mi cuenta ──────────────────────────────────
 let session = { staff: null, customer: null };
 const acct = { view: 'login', tab: 'pedidos', orders: null, error: '', errors: {}, busy: false, open: null };
-const DEMO_USERS = window.__SAMADHI_DEMO_USERS || null;
+// Botones de usuarios de prueba en el ingreso: solo si la vista previa lo pide (la demo publicada no los muestra).
+const DEMO_USERS = window.__SAMADHI_SHOW_DEMO_LOGIN ? window.__SAMADHI_DEMO_USERS || null : null;
 function prefillCheckout() {
   if (!co.form.coupon) { try { co.form.coupon = localStorage.getItem('samadhi-cupon') || ''; } catch {} }
   const c = session.customer;
