@@ -5,6 +5,10 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => '$ ' + Math.round(n || 0).toLocaleString('es-AR');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Medición (Google Analytics / Tag Manager): se carga solo si hay un ID cargado en el panel.
+let GA_TRK = null;
+const gaTrack = (event, params) => { try { GA_TRK?.track(event, params); } catch {} };
+const gaItem = (p, v, qty = 1) => ({ item_id: String(p.ref || p.id), item_name: p.name, item_variant: v ? [v.color, v.size, v.other].filter(Boolean).join(' / ') : undefined, price: v ? (v.promo ?? v.price) : (p.promo ?? p.price), quantity: qty });
 
 // ── Fotos ────────────────────────────────────────────────
 const sized = (u, w) => (u && u.includes('mitiendanube.com') ? u.replace(/-1024-1024\.(webp|jpg|png)$/, w >= 1024 ? '-1024-1024.$1' : `-${w}-0.$1`) : u);
@@ -331,6 +335,7 @@ function openProduct(slug, push = true) {
   const p = CAT.products.find((x) => x.slug === slug);
   if (!p) return;
   const first = p.variants.find(avail) || p.variants[0];
+  gaTrack('view_item', { value: p.promo ?? p.price, items: [gaItem(p)] });
   cur = { p, color: first.color || '', size: p.sizes.length === 1 ? p.sizes[0] : '', other: p.others.length === 1 ? p.others[0] : (first.other || ''), qty: 1, img: 0 };
   if (p.sizes.length === 1 && !avail(variantFor(p, cur.color, cur.size, cur.other) || {})) cur.size = '';
   pdp.quote = null; pdp.quoteErr = '';
@@ -471,6 +476,7 @@ function addToCart(variantId, qty) {
   const max = v.stock ?? 20;
   if (ex) ex.qty = Math.min(max, ex.qty + qty); else cart.push({ variant_id: variantId, qty: Math.min(max, qty) });
   saveCart(); updateCount(); toast('Sumado a tu bolsa');
+  if (v.product) gaTrack('add_to_cart', { value: (v.promo ?? v.price) * qty, items: [gaItem(v.product, v, qty)] });
 }
 function updateCount() { $('#bagCount').textContent = cartLines().reduce((a, l) => a + l.qty, 0); }
 const subtotal = () => cartLines().reduce((a, l) => a + l.price * l.qty, 0);
@@ -677,7 +683,7 @@ function bindDrawer() {
     const iq = t.closest('[data-iq]');
     if (iq && !iq.disabled) { const [ix, d] = iq.dataset.iq.split('|').map(Number); const l = cartLines()[ix]; const c = cart.find((x) => x.variant_id === l.variant_id); c.qty = Math.min(l.max, Math.max(1, c.qty + d)); saveCart(); updateCount(); renderDrawer(); return; }
     const rm = t.closest('[data-rm]'); if (rm) { const l = cartLines()[Number(rm.dataset.rm)]; cart = cart.filter((x) => x.variant_id !== l.variant_id); saveCart(); updateCount(); renderDrawer(); return; }
-    if (t.closest('#toCheckout')) { co.step = 'co'; co.alert = ''; prefillCheckout(); renderDrawer(); $('#f-name')?.focus(); if (co.form.coupon && !co.coupon) applyCoupon(); return; }
+    if (t.closest('#toCheckout')) { gaTrack('begin_checkout', { value: subtotal(), items: cartLines().map((l) => gaItem(l.p, l.v, l.qty)) }); co.step = 'co'; co.alert = ''; prefillCheckout(); renderDrawer(); $('#f-name')?.focus(); if (co.form.coupon && !co.coupon) applyCoupon(); return; }
     if (t.closest('#backBag')) { readForm(); co.step = 'bag'; renderDrawer(); return; }
     if (t.closest('#quoteBtn')) { quote(); return; }
     if (t.closest('#couponBtn')) { applyCoupon(); return; }
@@ -956,6 +962,7 @@ async function start() {
   skeleton();
   try {
     prepare(await api('/api/catalog'));
+    if (CAT.tracking?.gtmId || CAT.tracking?.ga4Id) import('/assets/tracking.js').then((m) => { GA_TRK = m; m.loadTracking(CAT.tracking); }).catch(() => {});
   } catch (e) {
     $('#grid').innerHTML = `<div class="empty"><div class="it">No pudimos cargar la tienda.</div><p class="note">${esc(e.message)} Recargá la página en un momento.</p></div>`;
     return;

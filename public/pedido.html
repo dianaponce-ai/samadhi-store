@@ -51,6 +51,12 @@ async function load(tries = 0) {
   if (!res.ok) return lookupForm('No encontramos ese pedido. Revisá el link del mail.');
   const o = await res.json();
   render(o);
+  // Medición: carga Google Analytics / Tag Manager y avisa la compra (una vez) cuando el pago ya está acreditado.
+  if (tries === 0 || o.status !== 'pending_payment') import('/assets/tracking.js').then(async (m) => {
+    await m.loadTrackingFromApi();
+    const fresh = Date.now() - Date.parse(String(o.createdAt || '').replace(' ', 'T') + 'Z') < 3 * 864e5;
+    if (fresh && ['paid', 'preparing', 'ready_pickup', 'shipped', 'delivered'].includes(o.status)) m.trackPurchaseOnce(o);
+  }).catch(() => {});
   // Si volvió de Mercado Pago y el pago todavía figura pendiente, consultamos de nuevo unos segundos.
   if (o.status === 'pending_payment' && (params.get('status') === 'approved' || params.get('collection_status') === 'approved') && tries < 6) setTimeout(() => load(tries + 1), 2500);
 }

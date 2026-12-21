@@ -6,6 +6,11 @@ let cache = null;
 export const invalidateCatalog = () => { cache = null; };
 
 /** Catálogo público: solo productos visibles, con variantes, fotos y categorías. */
+export function publicTracking() {
+  const t = getSetting('tracking');
+  return { ga4Id: t.ga4Id || '', gtmId: t.gtmId || '', ecommerce: t.ecommerce !== false };
+}
+
 export function publicCatalog() {
   if (cache) return cache;
   const products = all(`SELECT id, slug, name, ref_code, description, collection, featured, free_shipping, position, created_at
@@ -54,6 +59,7 @@ export function publicCatalog() {
     },
     payments: { installments: pay.installments || 1, transfer: pay.transferEnabled ? { discount: pay.transferDiscount || 0 } : null },
     content: publicContent(),
+    tracking: publicTracking(),
     tryon: publicTryon(),
     generatedAt: new Date().toISOString(),
   };

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { get } from '../lib/db.js';
 import { config } from '../lib/config.js';
-import { publicCatalog } from '../lib/catalog.js';
+import { publicCatalog, publicTracking } from '../lib/catalog.js';
 import { HttpError, digits } from '../lib/util.js';
 import * as orders from '../lib/orders.js';
 import * as andreani from '../integrations/andreani.js';
@@ -20,6 +20,12 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 store.get('/catalog', (req, res) => {
   res.set('Cache-Control', 'public, max-age=60');
   res.json(publicCatalog());
+});
+
+// IDs de Google Analytics / Tag Manager para páginas sueltas (seguimiento del pedido).
+store.get('/tracking', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json(publicTracking());
 });
 
 store.post('/shipping/quote', wrap(async (req, res) => {

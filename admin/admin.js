@@ -67,22 +67,45 @@ ROOT.addEventListener('click', (e) => {
 });
 
 // ── Navegación ───────────────────────────────────────────
-const SECTIONS = [
-  ['resumen', 'Resumen'], ['estadisticas', 'Estadísticas'], ['pedidos', 'Pedidos'], ['productos', 'Productos'], ['stock', 'Stock y precios'],
-  ['categorias', 'Categorías'], ['clientes', 'Clientes'], ['carritos', 'Carritos'], ['probador', 'Probador'], ['lince', 'Lince'], ['arrepentimientos', 'Arrepentimientos'], ['cupones', 'Cupones'], ['banners', 'Banners'], ['contenido', 'Contenido'],
-  ['emails', 'Emails'], ['importar', 'Importar'], ['configuracion', 'Configuración'], ['usuarios', 'Usuarios'],
+// El menú se agrupa en CRM, E-commerce, Configuración y Estadísticas. Cada sección tiene un nombre único.
+const NAV = [
+  { items: [['resumen', 'Resumen']] },
+  { key: 'crm', label: 'CRM', items: [['clientes', 'Clientes'], ['correos', 'Emails']] },
+  { key: 'ecommerce', label: 'E-commerce', items: [['pedidos', 'Pedidos'], ['productos', 'Productos'], ['stock', 'Stock y precios'], ['categorias', 'Categorías'], ['carritos', 'Carritos abandonados'], ['cupones', 'Cupones'], ['arrepentimientos', 'Arrepentimientos'], ['probador', 'Probador']] },
+  { key: 'config', label: 'Configuración', items: [['tienda', 'Datos de la tienda'], ['envios', 'Envíos'], ['pagos', 'Pagos'], ['contenido', 'Contenido'], ['banners', 'Banners'], ['emails', 'Plantillas de email'], ['medicion', 'Analytics y Tag Manager'], ['lince', 'Lince'], ['importar', 'Importar'], ['usuarios', 'Usuarios']] },
+  { key: 'stats', label: 'Estadísticas', items: [['ideas', 'Ideas para vender más'], ['estadisticas', 'Ventas'], ['analisis-productos', 'Análisis de prendas'], ['analisis-clientas', 'Análisis de clientas']] },
 ];
 // Secciones que solo ve el rol Administrador. El gerente maneja pedidos, catálogo, clientes, cupones y banners.
-const ADMIN_ONLY = new Set(['contenido', 'emails', 'importar', 'configuracion', 'usuarios']);
+const ADMIN_ONLY = new Set(['tienda', 'envios', 'pagos', 'contenido', 'emails', 'medicion', 'importar', 'usuarios']);
 let toShip = 0;
+const navClosed = (() => { try { return new Set(JSON.parse(localStorage.getItem('samadhi-nav-closed') || '[]')); } catch { return new Set(); } })();
 function renderNav(active) {
-  $('#nav').innerHTML = SECTIONS.filter(([k]) => isAdmin() || !ADMIN_ONLY.has(k)).map(([k, l]) => `<button data-nav="${k}" ${k === active ? 'aria-current="page"' : ''}>${l}${k === 'pedidos' && toShip ? `<span class="count">${toShip}</span>` : ''}</button>`).join('');
+  const btn = ([k, l]) => `<button data-nav="${k}" ${k === active ? 'aria-current="page"' : ''}>${l}${k === 'pedidos' && toShip ? `<span class="count">${toShip}</span>` : ''}</button>`;
+  $('#nav').innerHTML = NAV.map((g) => {
+    const items = g.items.filter(([k]) => isAdmin() || !ADMIN_ONLY.has(k));
+    if (!items.length) return '';
+    if (!g.label) return `<div class="nav-group">${items.map(btn).join('')}</div>`;
+    const open = !navClosed.has(g.key) || items.some(([k]) => k === active);
+    return `<div class="nav-group${open ? ' open' : ''}"><button class="nav-head" data-group="${g.key}" aria-expanded="${open}"><span>${g.label}</span><i aria-hidden="true"></i></button>
+      <div class="nav-items">${items.map(btn).join('')}</div></div>`;
+  }).join('');
 }
-$('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (b) navTo(b.dataset.nav); });
+$('#nav').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-group]');
+  if (g) {
+    const wrap = g.parentElement, open = !wrap.classList.contains('open');
+    wrap.classList.toggle('open', open); g.setAttribute('aria-expanded', open);
+    if (open) navClosed.delete(g.dataset.group); else navClosed.add(g.dataset.group);
+    try { localStorage.setItem('samadhi-nav-closed', JSON.stringify([...navClosed])); } catch {}
+    return;
+  }
+  const b = e.target.closest('[data-nav]'); if (b) navTo(b.dataset.nav);
+});
 if (!EMBED) window.addEventListener('hashchange', route);
 
 function route() {
   let [sec = 'resumen', id] = currentHash().split('/');
+  if (sec === 'configuracion') sec = 'tienda'; // dirección vieja
   if (ADMIN_ONLY.has(sec) && !isAdmin()) sec = 'resumen';
   const map = { pedido: 'pedidos', producto: 'productos', cliente: 'clientes' };
   renderNav(map[sec] || sec);
@@ -91,8 +114,11 @@ function route() {
   view.innerHTML = '<p class="muted">Cargando…</p>';
   const fn = {
     resumen: viewDashboard, pedidos: viewOrders, pedido: () => viewOrder(id), productos: viewProducts, producto: () => viewProduct(id),
-    stock: viewStock, categorias: viewCategories, clientes: viewCustomers, cliente: () => viewCustomer(id), cupones: viewCoupons,
-    banners: viewBanners, importar: viewImport, configuracion: viewSettings, usuarios: viewUsers, emails: viewEmails, carritos: viewCarts, lince: viewLince, estadisticas: viewStats, contenido: viewContent, probador: viewTryon, arrepentimientos: viewWithdrawals,
+    stock: viewStock, categorias: viewCategories, clientes: () => viewCustomers(id), cliente: () => viewCustomer(id), cupones: viewCoupons,
+    banners: viewBanners, importar: viewImport, tienda: () => viewSettings('tienda'), envios: () => viewSettings('envios'), pagos: () => viewSettings('pagos'),
+    usuarios: viewUsers, emails: viewEmails, correos: viewCrmEmails, medicion: viewTracking, carritos: viewCarts, lince: viewLince, estadisticas: viewStats,
+    'analisis-productos': viewProductInsights, 'analisis-clientas': viewCustomerInsights, ideas: viewIdeas,
+    contenido: viewContent, probador: viewTryon, arrepentimientos: viewWithdrawals,
   }[sec] || viewDashboard;
   Promise.resolve(fn()).catch((err) => { view.innerHTML = `<div class="notice">${esc(err.message)}</div>`; });
   view.focus({ preventScroll: true });
@@ -415,15 +441,33 @@ async function viewCategories() {
 }
 
 // ── Clientes ─────────────────────────────────────────────
-async function viewCustomers(q = '') {
-  const d = await api('/customers?q=' + encodeURIComponent(q));
+// Listados de clientas: segmentos según cuánto y cuándo compraron, búsqueda y descarga en planilla.
+const custState = { seg: '', q: '', page: 1, sort: '' };
+const SEG_TONE = { good: 's-delivered', warn: 's-pending_payment', bad: 's-low', muted: '' };
+async function viewCustomers(arg) {
+  if (typeof arg === 'string' && arg.startsWith('seg=')) { custState.seg = arg.slice(4); custState.page = 1; custState.q = ''; }
+  const qs = new URLSearchParams({ seg: custState.seg, q: custState.q, page: custState.page, sort: custState.sort });
+  const d = await api('/customers?' + qs);
+  const S = d.segments, C = d.counts;
+  const tabs = [['', 'Todas', d.all], ...Object.entries(S).map(([k, x]) => [k, x.label, C[k]]), ['acepta', 'Aceptan emails', C.acepta], ['baja', 'Dadas de baja', C.baja]];
+  const seg = S[custState.seg];
+  const csv = '/api/admin/customers.csv?' + new URLSearchParams({ seg: custState.seg, q: custState.q });
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>Clientes</h1><div class="sub">${d.rows.length} personas compraron o iniciaron una compra</div></div></div>
-    <div class="toolbar"><input id="cq" type="search" placeholder="Buscar por nombre, email o teléfono" value="${esc(q)}"></div>
-    ${d.rows.length ? `<div class="tablewrap"><table><thead><tr><th>Nombre</th><th>Contacto</th><th class="r">Pedidos</th><th class="r">Compró</th><th>Último pedido</th></tr></thead><tbody>
-    ${d.rows.map((c) => `<tr class="click" data-href="#cliente/${c.id}"><td><b>${esc(c.name)}</b></td><td class="small">${esc(c.email)}<div class="muted">${esc(c.phone)}</div></td><td class="r n">${c.orders}</td><td class="r n">${fmt(c.spent)}</td><td class="small">${date(c.last_order)}</td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="card empty">Todavía no hay clientes.</div>'}`;
-  let t; $('#cq').oninput = (e) => { clearTimeout(t); t = setTimeout(() => viewCustomers(e.target.value).then(() => { const i = $('#cq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }), 300); };
+    <div class="page-head"><div><h1>Clientes</h1><div class="sub">${num(d.total)} ${custState.seg ? 'en este listado' : 'personas compraron, se registraron o iniciaron una compra'}${seg ? ` · ${esc(seg.help)}` : ''}</div></div>
+      <div class="actions"><a class="btn" href="${esc(csv)}">Descargar planilla</a><a class="btn" href="#analisis-clientas">Ver análisis</a></div></div>
+    <div class="tabs">${tabs.map(([k, l, n]) => `<button class="${custState.seg === k ? 'on' : ''}" data-cseg="${k}" ${S[k] ? `title="${esc(S[k].help)}"` : ''}>${esc(l)}${n ? `<span class="c">${num(n)}</span>` : ''}</button>`).join('')}</div>
+    <div class="toolbar"><input id="cq" type="search" placeholder="Buscar por nombre, email o teléfono" value="${esc(custState.q)}">
+      <select id="csort" aria-label="Ordenar" style="width:auto"><option value="">Última compra</option><option value="gasto" ${custState.sort === 'gasto' ? 'selected' : ''}>Más compraron ($)</option><option value="compras" ${custState.sort === 'compras' ? 'selected' : ''}>Más pedidos</option><option value="nombre" ${custState.sort === 'nombre' ? 'selected' : ''}>Nombre</option></select></div>
+    ${d.rows.length ? `<div class="tablewrap"><table><thead><tr><th>Nombre</th><th>Contacto</th><th>Segmento</th><th class="r">Compras</th><th class="r">Compró</th><th>Última compra</th></tr></thead><tbody>
+    ${d.rows.map((c) => `<tr ${c.id ? `class="click" data-href="#cliente/${c.id}"` : ''}><td><b>${esc(c.name || '—')}</b>${c.optOut ? '<div class="small muted">no recibe emails de recordatorio</div>' : ''}</td><td class="small">${esc(c.email)}<div class="muted">${esc(c.phone)}</div></td>
+      <td><span class="pill ${SEG_TONE[S[c.segment]?.tone] || ''}">${esc(c.label || '')}</span></td><td class="r n">${c.orders}</td><td class="r n">${fmt(c.spent)}</td><td class="small">${c.last_paid ? date(c.last_paid) : c.last_order ? `<span class="muted">sin pagar · ${date(c.last_order)}</span>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${d.total > d.per ? `<div class="actions" style="margin-top:12px;align-items:center"><span class="small muted">${(d.page - 1) * d.per + 1}–${Math.min(d.total, d.page * d.per)} de ${num(d.total)}</span>${d.page > 1 ? '<button class="btn" data-cpg="-1">Anteriores</button>' : ''}${d.page * d.per < d.total ? '<button class="btn" data-cpg="1">Siguientes</button>' : ''}</div>` : ''}`
+    : '<div class="card empty">No hay clientas en este listado.</div>'}`;
+  $$('[data-cseg]').forEach((b) => (b.onclick = () => { custState.seg = b.dataset.cseg; custState.page = 1; viewCustomers(); }));
+  $$('[data-cpg]').forEach((b) => (b.onclick = () => { custState.page += Number(b.dataset.cpg); viewCustomers(); }));
+  $('#csort').onchange = (e) => { custState.sort = e.target.value; custState.page = 1; viewCustomers(); };
+  let t; $('#cq').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { custState.q = e.target.value; custState.page = 1; viewCustomers().then(() => { const i = $('#cq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
 }
 async function viewCustomer(id) {
   const c = await api('/customers/' + id);
@@ -569,14 +613,14 @@ function viewImport() {
 }
 
 // ── Configuración ────────────────────────────────────────
-async function viewSettings() {
+async function viewSettings(part = 'tienda') {
   const s = await api('/settings');
   const I = s.integrations, st = s.store, sh = s.shipping, ck = s.checkout, pm = s.payments;
   const stat = (v, okWord = 'conectado') => (v === okWord || v === true ? `<span class="pill s-delivered">${v === true ? 'listo' : v}</span>` : `<span class="pill s-pending_payment">${v === false ? 'falta' : v}</span>`);
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>Configuración</h1></div><div class="actions"><button class="btn primary" id="saveSet">Guardar cambios</button></div></div>
-    <div class="grid g2">
-      <div class="card form"><h2>Tienda</h2>
+    <div class="page-head"><div><h1>${{ tienda: 'Datos de la tienda', envios: 'Envíos', pagos: 'Pagos' }[part]}</h1><div class="sub">${{ tienda: 'Nombre, contacto, checkout y estado técnico.', envios: 'Formas de entrega, Andreani y origen de los envíos.', pagos: 'Mercado Pago, transferencia y avisos de pago.' }[part]}</div></div><div class="actions"><button class="btn primary" id="saveSet">Guardar cambios</button></div></div>
+    <div class="grid g2" id="setGrid">
+      <div class="card form" data-part="tienda"><h2>Tienda</h2>
         <label class="fl"><span>Nombre</span><input data-s="store.name" value="${esc(st.name)}"></label>
         <label class="fl"><span>Frase</span><input data-s="store.tagline" value="${esc(st.tagline)}"></label>
         <label class="fl"><span>Barra de anuncios</span><input data-s="store.announcement" value="${esc(st.announcement)}"></label>
@@ -584,16 +628,21 @@ async function viewSettings() {
         <label class="fl"><span>Email de contacto</span><input data-s="store.email" value="${esc(st.email)}"></label>
         <label class="fl"><span>Web del spa (botón "Spa")</span><input data-s="store.spaUrl" type="url" value="${esc(st.spaUrl || '')}" placeholder="https://casa-samadhi.vercel.app"><span class="help">Casa Samadhi · Café &amp; Spa. Vacío = sin botón.</span></label>
       </div>
-      <div class="card form"><h2>Integraciones</h2>
-        <dl class="kv"><dt>Mercado Pago</dt><dd>${stat(I.mercadopago)}${I.mercadopago === 'prueba' ? '<div class="small muted">Completá MP_ACCESS_TOKEN en el archivo .env para cobrar de verdad.</div>' : ''}</dd>
+      <div class="card form" data-part="pagos"><h2>Mercado Pago</h2>
+        <dl class="kv"><dt>Cobros</dt><dd>${stat(I.mercadopago)}${I.mercadopago === 'prueba' ? '<div class="small muted">Completá MP_ACCESS_TOKEN en las variables del servidor para cobrar de verdad.</div>' : ''}</dd>
           <dt>Aviso de pagos</dt><dd>${stat(I.webhookSecret)}<div class="small muted">En Mercado Pago → Tus integraciones → Webhooks, pegá esta dirección y elegí el evento “Pagos”:</div>
-            <div class="copyrow" style="margin-top:6px"><input readonly value="${esc(I.webhookUrl)}" id="wh"><button class="btn sm" id="copyWh">Copiar</button></div></dd>
-          <dt>Andreani</dt><dd>${stat(I.andreani)}${I.andreani === 'prueba' ? '<div class="small muted">Completá las credenciales ANDREANI_* del .env. Mientras tanto se cotiza con una tabla de prueba.</div>' : `<div class="small muted">Contrato domicilio: ${I.andreaniContratos.domicilio ? 'sí' : 'falta'} · sucursal: ${I.andreaniContratos.sucursal ? 'sí' : 'falta'}</div>`}
-            <div class="copyrow" style="margin-top:6px"><input id="tcp" placeholder="CP" value="1425" style="max-width:90px"><button class="btn sm" id="testAnd">Probar cotización</button></div><div class="small" id="testRes"></div></dd>
-          <dt>Emails</dt><dd>${stat(I.email)}</dd>
-          <dt>Sesiones</dt><dd>${stat(I.sessionSecret)}${I.sessionSecret ? '' : '<div class="small muted">Completá SESSION_SECRET para no tener que volver a entrar en cada reinicio.</div>'}</dd></dl>
+            <div class="copyrow" style="margin-top:6px"><input readonly value="${esc(I.webhookUrl)}" id="wh"><button class="btn sm" id="copyWh">Copiar</button></div></dd></dl>
       </div>
-      <div class="card form"><h2>Envíos</h2>
+      <div class="card form" data-part="envios"><h2>Andreani</h2>
+        <dl class="kv"><dt>Conexión</dt><dd>${stat(I.andreani)}${I.andreani === 'prueba' ? '<div class="small muted">Completá las credenciales ANDREANI_* en las variables del servidor. Mientras tanto se cotiza con una tabla de prueba.</div>' : `<div class="small muted">Contrato domicilio: ${I.andreaniContratos.domicilio ? 'sí' : 'falta'} · sucursal: ${I.andreaniContratos.sucursal ? 'sí' : 'falta'}</div>`}
+            <div class="copyrow" style="margin-top:6px"><input id="tcp" placeholder="CP" value="1425" style="max-width:90px"><button class="btn sm" id="testAnd">Probar cotización</button></div><div class="small" id="testRes"></div></dd></dl>
+      </div>
+      <div class="card form" data-part="tienda"><h2>Estado técnico</h2>
+        <dl class="kv"><dt>Envío de emails</dt><dd>${stat(I.email)}</dd>
+          <dt>Sesiones</dt><dd>${stat(I.sessionSecret)}${I.sessionSecret ? '' : '<div class="small muted">Completá SESSION_SECRET para no tener que volver a entrar en cada reinicio.</div>'}</dd>
+          <dt>Medición</dt><dd><a class="linkish" href="#medicion">Google Analytics y Tag Manager →</a></dd></dl>
+      </div>
+      <div class="card form" data-part="envios"><h2>Envíos</h2>
         <label class="check"><input type="checkbox" data-s="shipping.andreaniDomicilio" ${sh.andreaniDomicilio ? 'checked' : ''}> Andreani a domicilio</label>
         <label class="check"><input type="checkbox" data-s="shipping.andreaniSucursal" ${sh.andreaniSucursal ? 'checked' : ''}> Andreani a sucursal</label>
         <label class="check"><input type="checkbox" data-s="shipping.pickupEnabled" ${sh.pickupEnabled ? 'checked' : ''}> Retiro en el local</label>
@@ -601,13 +650,13 @@ async function viewSettings() {
         <div class="row"><label class="fl"><span>Envío sin cargo desde ($)</span><input type="number" min="0" data-s="shipping.freeShippingFrom" value="${sh.freeShippingFrom}"><span class="help">0 = nunca</span></label>
           <label class="fl"><span>Recargo por embalaje ($)</span><input type="number" min="0" data-s="shipping.extraHandling" value="${sh.extraHandling}"></label></div>
       </div>
-      <div class="card form"><h2>Origen de los envíos (Andreani)</h2>
+      <div class="card form" data-part="envios"><h2>Origen de los envíos (Andreani)</h2>
         <div class="row"><label class="fl"><span>Calle</span><input data-s="shipping.origin.calle" value="${esc(sh.origin.calle)}"></label><label class="fl"><span>Altura</span><input data-s="shipping.origin.numero" value="${esc(sh.origin.numero)}"></label></div>
         <div class="row"><label class="fl"><span>Código postal</span><input data-s="shipping.origin.codigoPostal" value="${esc(sh.origin.codigoPostal)}"></label><label class="fl"><span>Localidad</span><input data-s="shipping.origin.localidad" value="${esc(sh.origin.localidad)}"></label></div>
         <div class="row"><label class="fl"><span>Remitente</span><input data-s="shipping.sender.nombreCompleto" value="${esc(sh.sender.nombreCompleto)}"></label><label class="fl"><span>CUIT</span><input data-s="shipping.sender.documentoNumero" value="${esc(sh.sender.documentoNumero)}"></label></div>
         <div class="row"><label class="fl"><span>Email remitente</span><input data-s="shipping.sender.email" value="${esc(sh.sender.email)}"></label><label class="fl"><span>Teléfono</span><input data-s="shipping.sender.telefono" value="${esc(sh.sender.telefono)}"></label></div>
       </div>
-      <div class="card form"><h2>Pagos</h2>
+      <div class="card form" data-part="pagos"><h2>Transferencia y cuotas</h2>
         <label class="fl"><span>Cuotas máximas con Mercado Pago</span><input type="number" min="1" max="12" data-s="payments.installments" value="${pm.installments}"><span class="help">Que sean sin interés lo activás en tu cuenta de Mercado Pago (Promociones → Cuotas sin interés).</span></label>
         <label class="check"><input type="checkbox" data-s="payments.transferEnabled" ${pm.transferEnabled ? 'checked' : ''}> Aceptar transferencia bancaria</label>
         <div class="row"><label class="fl"><span>Descuento por transferencia (%)</span><input type="number" min="0" max="50" data-s="payments.transferDiscount" value="${pm.transferDiscount}"></label>
@@ -616,14 +665,16 @@ async function viewSettings() {
         <div class="row"><label class="fl"><span>CBU / CVU</span><input data-s="payments.bankCbu" value="${esc(pm.bankCbu)}" inputmode="numeric"></label><label class="fl"><span>Alias</span><input data-s="payments.bankAlias" value="${esc(pm.bankAlias)}"></label></div>
         ${pm.transferEnabled && !(pm.bankCbu || pm.bankAlias) ? '<div class="notice">Cargá el CBU o el alias: es lo que ve la clienta después de comprar con transferencia.</div>' : ''}
       </div>
-      <div class="card form"><h2>Checkout</h2>
+      <div class="card form" data-part="tienda"><h2>Checkout</h2>
         <label class="check"><input type="checkbox" data-s="checkout.requireDni" ${ck.requireDni ? 'checked' : ''}> Pedir DNI (Andreani lo necesita)</label>
         <div class="row"><label class="fl"><span>Prefijo de pedido</span><input data-s="checkout.orderPrefix" value="${esc(ck.orderPrefix)}"></label><label class="fl"><span>Próximo número</span><input type="number" data-s="checkout.nextOrderNumber" value="${ck.nextOrderNumber}"></label></div>
       </div>
-      <div class="card"><h2>Últimos avisos de Mercado Pago</h2><div id="whlog" class="small muted">Cargando…</div></div>
+      <div class="card" data-part="pagos"><h2>Últimos avisos de Mercado Pago</h2><div id="whlog" class="small muted">Cargando…</div></div>
     </div>`;
-  $('#copyWh').onclick = async () => { try { await navigator.clipboard.writeText($('#wh').value); toast('Dirección copiada'); } catch { $('#wh').select(); } };
-  $('#testAnd').onclick = async (e) => { e.target.disabled = true; try { const r = await api('/integrations/andreani/test', { method: 'POST', body: { cp: $('#tcp').value } }); $('#testRes').textContent = `Domicilio: ${fmt(r.cost)}${r.mock ? ' (tabla de prueba)' : ''}`; } catch (err) { $('#testRes').textContent = err.message; } e.target.disabled = false; };
+  $$('#setGrid [data-part]').forEach((c) => { if (c.dataset.part !== part) c.outerHTML = ''; });
+  const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
+  on('#copyWh', async () => { try { await navigator.clipboard.writeText($('#wh').value); toast('Dirección copiada'); } catch { $('#wh').select(); } });
+  on('#testAnd', async (e) => { e.target.disabled = true; try { const r = await api('/integrations/andreani/test', { method: 'POST', body: { cp: $('#tcp').value } }); $('#testRes').textContent = `Domicilio: ${fmt(r.cost)}${r.mock ? ' (tabla de prueba)' : ''}`; } catch (err) { $('#testRes').textContent = err.message; } e.target.disabled = false; });
   $('#saveSet').onclick = async (e) => {
     const out = {};
     $$('[data-s]').forEach((inp) => {
@@ -632,13 +683,15 @@ async function viewSettings() {
       path.slice(0, -1).forEach((k) => (o = o[k] ||= {}));
       o[path.at(-1)] = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? Number(inp.value || 0) : inp.value;
     });
-    out.shipping.origin = { ...sh.origin, ...out.shipping.origin };
-    out.shipping.sender = { ...sh.sender, ...out.shipping.sender };
+    if (out.shipping) {
+      out.shipping.origin = { ...sh.origin, ...out.shipping.origin };
+      out.shipping.sender = { ...sh.sender, ...out.shipping.sender };
+    }
     e.target.disabled = true;
     try { await api('/settings', { method: 'PUT', body: out }); toast('Configuración guardada'); } catch (err) { toast(err.message, true); }
     e.target.disabled = false;
   };
-  api('/webhooks').then((rows) => { $('#whlog').innerHTML = rows.length ? `<table>${rows.slice(0, 12).map((r) => `<tr><td>${date(r.at)}</td><td>${esc(r.result)}</td></tr>`).join('')}</table>` : 'Todavía no llegó ningún aviso.'; }).catch(() => {});
+  if ($('#whlog')) api('/webhooks').then((rows) => { $('#whlog').innerHTML = rows.length ? `<table>${rows.slice(0, 12).map((r) => `<tr><td>${date(r.at)}</td><td>${esc(r.result)}</td></tr>`).join('')}</table>` : 'Todavía no llegó ningún aviso.'; }).catch(() => {});
 }
 
 // ── Usuarios ─────────────────────────────────────────────
@@ -701,7 +754,7 @@ async function viewEmails() {
       </div>`).join('')}</div></div>`;
   }).join('');
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>Emails automáticos</h1><div class="sub">${d.templates.filter((t) => t.enabled).length} de ${d.templates.length} activados · se mandan solos según lo que pasa en la tienda</div></div>
+    <div class="page-head"><div><h1>Plantillas de email</h1><div class="sub">${d.templates.filter((t) => t.enabled).length} de ${d.templates.length} activados · se mandan solos según lo que pasa en la tienda</div></div>
       <div class="actions"><button class="btn" id="runJobs">Revisar recordatorios ahora</button></div></div>
     ${d.smtp ? '' : `<div class="notice" style="margin-bottom:14px">${d.demo ? 'Vista previa en Vercel: los emails automáticos quedan en el historial. Las pruebas y “Lo que te probaste” salen de verdad solo a los emails autorizados en DEMO_EMAIL_TO, si está cargada la clave de Resend.' : 'Todavía falta configurar el envío (RESEND_API_KEY o SMTP_URL en el archivo .env). Mientras tanto los emails se generan y quedan en el historial, pero no salen.'}</div>`}
     <div class="grid g2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)">
@@ -798,7 +851,7 @@ const CART_ST = { active: ['Esperando', 's-pending_payment'], converted: ['Compr
 async function viewCarts() {
   const d = await api('/carts');
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>Carritos</h1><div class="sub">Bolsas de clientas que dejaron su email. Si no compran, les llega “Tenés un carrito esperándote”.</div></div></div>
+    <div class="page-head"><div><h1>Carritos abandonados</h1><div class="sub">Bolsas de clientas que dejaron su email. Si no compran, les llega “Tenés un carrito esperándote”.</div></div></div>
     <div class="grid g4" style="margin-bottom:14px">
       <div class="card kpi accent"><div class="l">Esperando</div><div class="v">${num(d.stats.active)}</div><div class="l">bolsas sin comprar</div></div>
       <div class="card kpi"><div class="l">En bolsas</div><div class="v">${fmt(d.stats.activeValue)}</div><div class="l">valor a recuperar</div></div>
@@ -867,7 +920,7 @@ async function viewStats() {
   const k = d.kpis, pv = d.prev, R = d.range;
   const unitTxt = { day: 'por día', week: 'por semana', month: 'por mes' }[R.unit];
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>Estadísticas</h1><div class="sub">${dLong(R.from)} – ${dLong(R.to)} · ${R.days} ${R.days === 1 ? 'día' : 'días'}. Comparado con ${dLong(R.prevFrom)} – ${dLong(R.prevTo)}.</div></div></div>
+    <div class="page-head"><div><h1>Ventas</h1><div class="sub">${dLong(R.from)} – ${dLong(R.to)} · ${R.days} ${R.days === 1 ? 'día' : 'días'}. Comparado con ${dLong(R.prevFrom)} – ${dLong(R.prevTo)}.</div></div></div>
     <div class="card stats-filter">
       <div class="seg" role="group" aria-label="Período">${PRESETS.map(([key, label]) => `<button type="button" data-preset="${key}" aria-pressed="${STATS_F.preset === key}">${label}</button>`).join('')}<button type="button" data-preset="custom" aria-pressed="${STATS_F.preset === 'custom'}">Elegir fechas</button></div>
       <form class="range" id="stRange"><label class="fl"><span>Desde</span><input type="date" name="from" value="${R.from}" max="${t}"></label><label class="fl"><span>Hasta</span><input type="date" name="to" value="${R.to}" max="${t}"></label><button class="btn" type="submit">Aplicar</button></form>
@@ -924,6 +977,192 @@ async function viewStats() {
     wrap.addEventListener('pointermove', (e) => show(e.target.closest?.('.bar')));
     wrap.addEventListener('pointerleave', () => show(null));
   }
+}
+
+// ── CRM · Emails que recibieron las clientas ─────────────
+const mailState = { q: '', template: '', status: '', page: 1 };
+async function viewCrmEmails() {
+  const qs = new URLSearchParams(mailState);
+  const d = await api('/crm/emails?' + qs);
+  const st = d.stats;
+  $('#view').innerHTML = `
+    <div class="page-head"><div><h1>Emails</h1><div class="sub">Todo lo que les llegó a las clientas desde la tienda: confirmaciones, recordatorios, carritos y emails del probador.</div></div>
+      <div class="actions">${isAdmin() ? '<a class="btn" href="#emails">Editar plantillas</a>' : ''}<a class="btn" href="/api/admin/customers.csv?seg=acepta">Descargar clientas que aceptan emails</a></div></div>
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="card kpi accent"><div class="l">Enviados · 30 días</div><div class="v">${num(st.sent30)}</div><div class="l">de ${num(st.total30)} generados</div></div>
+      <div class="card kpi"><div class="l">Con error · 30 días</div><div class="v">${num(st.errors30)}</div><div class="l">${st.errors30 ? 'revisá el estado de cada uno' : 'todo salió bien'}</div></div>
+      <div class="card kpi"><div class="l">Clientas</div><div class="v">${num(st.customers)}</div><div class="l">${num(st.customers - st.optOut)} aceptan recordatorios</div></div>
+      <div class="card kpi"><div class="l">Dadas de baja</div><div class="v">${num(st.optOut)}</div><div class="l"><a class="linkish" href="#clientes/seg=baja">ver quiénes</a></div></div>
+    </div>
+    <div class="grid g2" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start">
+      <div>
+        <div class="toolbar"><input id="mq" type="search" placeholder="Buscar por email o asunto" value="${esc(mailState.q)}">
+          <select id="mtpl" aria-label="Tipo de email" style="width:auto"><option value="">Todos los emails</option>${d.templates.map((t) => `<option value="${t.key}" ${mailState.template === t.key ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>
+          <select id="mst" aria-label="Estado" style="width:auto"><option value="">Todos los estados</option>${[['enviado', 'Enviados'], ['error', 'Con error'], ['dado de baja', 'No enviados (baja)']].map(([k, l]) => `<option value="${k}" ${mailState.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        ${d.rows.length ? `<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Email</th><th>Para</th><th>Estado</th></tr></thead><tbody>
+          ${d.rows.map((l) => `<tr class="click" data-mlog="${l.id}"><td class="small">${date(l.at)}</td><td>${esc(l.label)}<div class="small muted">${esc(l.subject)}</div></td>
+            <td class="small">${l.customer_id ? `<a class="linkish" href="#cliente/${l.customer_id}">${esc(l.customer_name || l.to_email)}</a><div class="muted">${esc(l.to_email)}</div>` : esc(l.to_email)}${l.order_number ? `<div class="muted">Pedido ${esc(l.order_number)}</div>` : ''}</td>
+            <td><span class="pill ${l.status === 'enviado' ? 's-delivered' : String(l.status).startsWith('error') ? 's-low' : 's-pending_payment'}">${esc(l.status)}</span></td></tr>`).join('')}
+        </tbody></table></div>
+        ${d.total > d.per ? `<div class="actions" style="margin-top:12px;align-items:center"><span class="small muted">${(d.page - 1) * d.per + 1}–${Math.min(d.total, d.page * d.per)} de ${num(d.total)}</span>${d.page > 1 ? '<button class="btn" data-mpg="-1">Anteriores</button>' : ''}${d.page * d.per < d.total ? '<button class="btn" data-mpg="1">Siguientes</button>' : ''}</div>` : ''}`
+        : '<div class="card empty">No hay emails con ese filtro.</div>'}
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="card"><h2>Más enviados · 30 días</h2>${barList(st.byTemplate, { money: false, max: 8 })}</div>
+        <div class="card" id="mpvCard"><h2>Vista del email</h2><div id="mpvBox"><p class="muted">Tocá un email de la lista para ver cómo le llegó a la clienta.</p></div></div>
+      </div>
+    </div>`;
+  $$('[data-mpg]').forEach((b) => (b.onclick = () => { mailState.page += Number(b.dataset.mpg); viewCrmEmails(); }));
+  $('#mtpl').onchange = (e) => { mailState.template = e.target.value; mailState.page = 1; viewCrmEmails(); };
+  $('#mst').onchange = (e) => { mailState.status = e.target.value; mailState.page = 1; viewCrmEmails(); };
+  let t; $('#mq').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { mailState.q = e.target.value; mailState.page = 1; viewCrmEmails().then(() => { const i = $('#mq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
+  $$('[data-mlog]').forEach((tr) => (tr.onclick = async (e) => {
+    if (e.target.closest('a')) return;
+    try { const r = await api('/crm/emails/' + tr.dataset.mlog); showEmail($('#mpvBox'), r.subject, r.html || '<p>Este email no guardó su contenido.</p>'); $('#mpvCard').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    catch (err) { toast(err.message, true); }
+  }));
+}
+
+// ── Configuración · Google Analytics y Tag Manager ───────
+async function viewTracking() {
+  const t = await api('/tracking');
+  const on = (v) => (v ? '<span class="pill s-delivered">conectado</span>' : '<span class="pill s-pending_payment">sin conectar</span>');
+  $('#view').innerHTML = `
+    <div class="page-head"><div><h1>Analytics y Tag Manager</h1><div class="sub">Medí de dónde vienen las visitas y qué campañas traen ventas.</div></div></div>
+    <div class="grid g2" style="align-items:start">
+      <form class="card form" id="trkForm" novalidate><h2>Conexiones</h2>
+        <label class="fl"><span>Google Analytics 4 · ID de medición ${on(t.ga4Id)}</span><input name="ga4Id" value="${esc(t.ga4Id)}" placeholder="G-AB12CD34EF" autocomplete="off" spellcheck="false">
+          <span class="help">En Analytics: Administrar → Flujos de datos → Web → ID de medición.</span></label>
+        <label class="fl"><span>Google Tag Manager · ID del contenedor ${on(t.gtmId)}</span><input name="gtmId" value="${esc(t.gtmId)}" placeholder="GTM-AB12CDE" autocomplete="off" spellcheck="false">
+          <span class="help">En Tag Manager, arriba a la derecha del contenedor. Sirve para sumar el píxel de Meta, TikTok o Google Ads sin tocar la tienda.</span></label>
+        <label class="check"><input type="checkbox" name="ecommerce" ${t.ecommerce !== false ? 'checked' : ''}> Mandar los eventos de compra (ver prenda, sumar a la bolsa, iniciar compra y compra)</label>
+        <div class="notice" style="font-size:13px">Si Google Analytics ya está configurado dentro de tu contenedor de Tag Manager, dejá vacío el ID de Analytics para no contar dos veces cada visita.</div>
+        <p class="err" id="trkErr"></p>
+        <div class="actions"><button class="btn primary" type="submit">Guardar</button><a class="btn" href="/" target="_blank" rel="noopener">Abrir la tienda ↗</a></div>
+      </form>
+      <div class="grid" style="align-content:start">
+        <div class="card"><h2>Qué se mide</h2>
+          <table><tbody>
+            <tr><td><code>page_view</code></td><td class="small">Cada visita a la tienda y a la página de seguimiento del pedido.</td></tr>
+            <tr><td><code>view_item</code></td><td class="small">Cuando abren una prenda.</td></tr>
+            <tr><td><code>add_to_cart</code></td><td class="small">Cuando suman una prenda a la bolsa.</td></tr>
+            <tr><td><code>begin_checkout</code></td><td class="small">Cuando pasan de la bolsa a completar sus datos.</td></tr>
+            <tr><td><code>purchase</code></td><td class="small">Cuando el pago se acredita (una vez por pedido), con número, total, envío y prendas.</td></tr>
+          </tbody></table>
+          <p class="small muted">Los eventos usan el formato de comercio electrónico de Google Analytics 4, así que los informes de Monetización se completan solos. En Tag Manager llegan al dataLayer con esos mismos nombres.</p></div>
+        <div class="card"><h2>Cómo comprobarlo</h2>
+          <ol class="small" style="margin:0;padding-left:18px;display:grid;gap:6px">
+            <li>Guardá los IDs y abrí la tienda en otra pestaña.</li>
+            <li>En Analytics, entrá a Informes → Tiempo real: tu visita aparece en uno o dos minutos.</li>
+            <li>En Tag Manager, usá Vista previa con la dirección de la tienda para ver cada evento.</li>
+          </ol></div>
+      </div>
+    </div>`;
+  $('#trkForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target; $('#trkErr').textContent = '';
+    try { await api('/tracking', { method: 'PUT', body: { ga4Id: f.ga4Id.value, gtmId: f.gtmId.value, ecommerce: f.ecommerce.checked } }); toast('Medición guardada'); viewTracking(); }
+    catch (err) { $('#trkErr').textContent = err.message; }
+  };
+}
+
+// ── Estadísticas · Ideas para vender más ─────────────────
+const IDEA_TONE = { bad: 's-low', warn: 's-pending_payment', good: 's-delivered' };
+const IDEA_WORD = { bad: 'Urgente', warn: 'Oportunidad', good: 'Para aprovechar' };
+async function viewIdeas() {
+  const d = await api('/insights/ideas');
+  const s = d.summary;
+  $('#view').innerHTML = `
+    <div class="page-head"><div><h1>Ideas para vender más</h1><div class="sub">Salen de los pedidos, el stock, las clientas y los carritos de la tienda. Se actualizan solas.</div></div></div>
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="card kpi accent"><div class="l">Clientas que compraron</div><div class="v">${num(s.buyers)}</div><div class="l">${Math.round(s.repeatRate * 100)}% volvió a comprar</div></div>
+      <div class="card kpi"><div class="l">Valor de una clienta</div><div class="v">${fmt(s.ltv)}</div><div class="l">lo que compra en promedio en total</div></div>
+      <div class="card kpi"><div class="l">Ticket típico</div><div class="v">${fmt(s.ticket.median)}</div><div class="l">la mitad de los pedidos · último año</div></div>
+      <div class="card kpi"><div class="l">Stock publicado</div><div class="v">${fmt(s.stockValue)}</div><div class="l">${fmt(s.quietValue)} sin ventas en 90 días</div></div>
+    </div>
+    ${d.ideas.length ? `<div class="ideas">${d.ideas.map((i) => `<div class="card idea t-${i.tone}">
+        <div><span class="pill ${IDEA_TONE[i.tone]}">${IDEA_WORD[i.tone]}</span></div>
+        <h2>${esc(i.title)}</h2><p class="small">${esc(i.text)}</p>
+        ${i.link ? `<div class="actions"><a class="btn sm" href="${esc(i.link)}">${esc(i.cta || 'Ver')}</a></div>` : ''}</div>`).join('')}</div>`
+      : '<div class="card empty">Todavía no hay datos suficientes. Cuando entren pedidos vas a ver ideas acá.</div>'}`;
+}
+
+// ── Estadísticas · Análisis de prendas ───────────────────
+function prodRows(list, cols) {
+  if (!list.length) return '<div class="empty small">Nada por acá.</div>';
+  return `<div class="tablewrap" style="border:0"><table><thead><tr><th>Prenda</th>${cols.map((c) => `<th class="r">${c[0]}</th>`).join('')}</tr></thead><tbody>${list.map((p) => `<tr class="click" data-href="#producto/${p.id}">
+    <td><div style="display:flex;gap:10px;align-items:center">${p.image ? `<img class="thumb" src="${esc(thumb(p.image))}" alt="">` : ''}<span>${esc(p.name)}${p.visible ? '' : ' <span class="small muted">(oculta)</span>'}</span></div></td>
+    ${cols.map((c) => `<td class="r n">${c[1](p)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+async function viewProductInsights() {
+  const d = await api('/insights/products');
+  const T = d.totals;
+  const cov = (p) => (p.coverage === null ? '—' : p.coverage <= 0 ? 'hoy' : `${p.coverage} días`);
+  const maxShare = Math.max(0.01, ...d.sizes.map((x) => Math.max(x.soldShare, x.stockShare)));
+  $('#view').innerHTML = `
+    <div class="page-head"><div><h1>Análisis de prendas</h1><div class="sub">Qué rota, qué se está por agotar y qué stock está quieto. Ritmo de venta de los últimos 90 días.</div></div>
+      <div class="actions"><a class="btn" href="#stock">Ir a stock y precios</a></div></div>
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="card kpi accent"><div class="l">Se agotan pronto</div><div class="v">${num(T.runningOut)}</div><div class="l">quedan menos de 3 semanas de stock</div></div>
+      <div class="card kpi"><div class="l">Agotadas que se vendían</div><div class="v">${num(T.soldOutSelling)}</div><div class="l">vendieron en 90 días y hoy no hay</div></div>
+      <div class="card kpi"><div class="l">Stock quieto</div><div class="v">${fmt(T.quietValue)}</div><div class="l">${num(T.quietCount)} prendas sin ventas en 90 días</div></div>
+      <div class="card kpi"><div class="l">Stock publicado</div><div class="v">${num(T.stockUnits)} u.</div><div class="l">${fmt(T.stockValue)} a precio de venta · ${num(T.selling90)} de ${num(T.visible)} prendas vendieron</div></div>
+    </div>
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><h2>Se agotan pronto</h2><p class="small muted" style="margin-top:-4px">Al ritmo actual, el stock dura menos de 3 semanas. Conviene reponer.</p>
+        ${prodRows(d.runningOut, [['Stock', (p) => `${p.stock} u.`], ['Vendidas 90 d', (p) => p.u90], ['Alcanza', cov]])}</div>
+      <div class="card"><h2>Agotadas que se vendían</h2><p class="small muted" style="margin-top:-4px">Cada día sin stock es venta perdida.</p>
+        ${prodRows(d.soldOut, [['Vendidas 90 d', (p) => p.u90], ['Facturó 90 d', (p) => fmt(p.r90)]])}</div>
+    </div>
+    <div class="grid g2" style="margin-top:14px;align-items:start">
+      <div class="card"><h2>Las que más facturan · 90 días</h2>${prodRows(d.top90, [['Prendas', (p) => p.u90], ['Ventas', (p) => fmt(p.r90)], ['Stock', (p) => (p.stock === null ? '∞' : p.stock)]])}</div>
+      <div class="card"><h2>Stock quieto</h2><p class="small muted" style="margin-top:-4px">Publicadas, con stock y sin ventas en 90 días. Ideas: destacarlas en un banner, sumarlas a looks o una promo puntual.</p>
+        ${prodRows(d.quiet, [['Stock', (p) => `${p.stock} u.`], ['Inmovilizado', (p) => fmt(p.stockValue)], ['Última venta', (p) => (p.lastSale ? date(p.lastSale).slice(0, 5) + '/' + p.lastSale.slice(2, 4) : 'nunca')]])}</div>
+    </div>
+    <div class="grid g2" style="margin-top:14px;align-items:start">
+      <div class="card"><h2>Talles: lo que se vende vs. lo que hay</h2><p class="small muted" style="margin-top:-4px">Último año. Si un talle se vende más de lo que hay en stock, conviene pedir más de ese talle.</p>
+        ${d.sizes.length ? `<div class="sizes">${d.sizes.map((x) => `<div class="size-row"><b>${esc(x.label)}</b>
+          <div class="size-bars"><div title="Ventas: ${num(x.units)} u."><i class="sold" style="width:${(x.soldShare / maxShare) * 100}%"></i><span>${Math.round(x.soldShare * 100)}% de las ventas</span></div>
+          <div title="Stock: ${num(x.stock)} u."><i class="stock" style="width:${(x.stockShare / maxShare) * 100}%"></i><span>${Math.round(x.stockShare * 100)}% del stock</span></div></div>
+          ${x.soldShare > x.stockShare * 1.4 && x.units >= 3 ? '<span class="pill s-low">falta</span>' : x.stockShare > x.soldShare * 1.8 && x.stock >= 5 ? '<span class="pill s-pending_payment">sobra</span>' : '<span></span>'}</div>`).join('')}</div>` : '<div class="empty small">Sin datos de talles todavía.</div>'}</div>
+      <div class="card"><h2>Colores más vendidos · último año</h2>${barList(d.colors.map((c) => ({ label: c.label, value: c.units, count: c.units })), { money: false, max: 10 })}</div>
+    </div>`;
+}
+
+// ── Estadísticas · Análisis de clientas ──────────────────
+async function viewCustomerInsights() {
+  const d = await api('/insights/customers');
+  const T = d.totals, tm = d.time;
+  const pct = (x) => Math.round(x * 100) + '%';
+  const maxH = Math.max(1, ...tm.hours.map((h) => h.count));
+  $('#view').innerHTML = `
+    <div class="page-head"><div><h1>Análisis de clientas</h1><div class="sub">Quiénes vuelven, quiénes se alejan y cuándo compran. Incluye las ventas importadas de Tiendanube.</div></div>
+      <div class="actions"><a class="btn" href="#clientes">Ver listados</a></div></div>
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="card kpi accent"><div class="l">Volvieron a comprar</div><div class="v">${pct(T.repeatRate)}</div><div class="l">de ${num(T.buyers)} clientas que compraron</div></div>
+      <div class="card kpi"><div class="l">Facturación de las que vuelven</div><div class="v">${pct(T.repeatRevenueShare)}</div><div class="l">del total histórico</div></div>
+      <div class="card kpi"><div class="l">Valor de una clienta</div><div class="v">${fmt(T.ltv)}</div><div class="l">${T.avgOrders.toLocaleString('es-AR', { maximumFractionDigits: 1 })} compras en promedio</div></div>
+      <div class="card kpi"><div class="l">Vuelven en</div><div class="v">${T.medianGap === null ? '—' : `${num(T.medianGap)} días`}</div><div class="l">tiempo típico entre una compra y la siguiente</div></div>
+    </div>
+    <div class="card"><div class="card-head"><h2>Segmentos</h2><span class="small muted">Tocá uno para ver la lista y descargarla</span></div>
+      <div class="segs">${d.segments.map((sg) => `<a class="seg-card t-${sg.tone}" href="#clientes/seg=${sg.key}">
+        <span class="small muted">${esc(sg.label)}</span><b class="n">${num(sg.count)}</b>
+        <span class="small">${sg.value ? `${fmt(sg.value)} · ${pct(sg.share)} de lo vendido` : '&nbsp;'}</span><span class="small muted">${esc(sg.help)}</span></a>`).join('')}</div></div>
+    <div class="grid g2" style="margin-top:14px;align-items:start">
+      <div class="card"><h2>Mejores clientas</h2><p class="small muted" style="margin-top:-4px">El 20% que más compra hace el ${pct(T.top20Share)} de la facturación.</p>
+        ${d.top.length ? `<div class="tablewrap" style="border:0"><table><thead><tr><th>Clienta</th><th class="r">Compras</th><th class="r">Total</th><th>Última</th></tr></thead><tbody>${d.top.map((c) => `<tr ${c.id ? `class="click" data-href="#cliente/${c.id}"` : ''}><td>${esc(c.name || c.email)}<div class="small muted">${esc(c.email)}</div></td><td class="r n">${c.orders}</td><td class="r n">${fmt(c.spent)}</td><td class="small">${date(c.last_paid).slice(0, 5)}/${String(c.last_paid).slice(2, 4)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty small">Sin compras todavía.</div>'}</div>
+      <div class="grid" style="align-content:start">
+        <div class="card"><h2>¿Vuelven dentro de los 90 días?</h2><p class="small muted" style="margin-top:-4px">De las clientas que compraron por primera vez en cada trimestre, cuántas hicieron una segunda compra en 90 días.</p>
+          ${d.cohorts.length ? `<table><tbody>${d.cohorts.map((c) => `<tr><td class="n">${esc(c.key.replace('-T', ' · T'))}</td><td class="r n">${num(c.nuevas)} nuevas</td><td class="r n">${c.maduro ? pct(c.nuevas ? c.volvieron / c.nuevas : 0) : '<span class="muted">en curso</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Sin datos.</div>'}</div>
+        <div class="card"><h2>Clientas nuevas por mes</h2>${barList(d.newByMonth.map((m) => ({ label: new Date(m.key + '-15T12:00:00Z').toLocaleDateString('es-AR', { month: 'short', year: 'numeric', timeZone: 'UTC' }), value: m.value, count: m.value })).reverse(), { money: false, max: 12 })}</div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:14px;align-items:start">
+      <div class="card"><h2>A qué hora compran</h2><p class="small muted" style="margin-top:-4px">Pedidos pagados del último año, por hora en que se hicieron.</p>
+        <div class="hours" role="img" aria-label="Pedidos por hora del día">${tm.hours.map((h, i) => `<div title="${h.label}: ${h.count} ${h.count === 1 ? 'pedido' : 'pedidos'}"><i style="height:${(h.count / maxH) * 100}%"></i>${i % 3 === 0 ? `<span>${i}</span>` : ''}</div>`).join('')}</div></div>
+      <div class="card"><h2>Qué día compran</h2>${barList(tm.week.map((w) => ({ ...w, label: w.label[0].toUpperCase() + w.label.slice(1) })), { max: 7 })}
+        <p class="small muted">Ticket: la mitad de los pedidos son de menos de ${fmt(tm.ticket.median)}; 1 de cada 4 supera ${fmt(tm.ticket.p75)}.</p></div>
+    </div>`;
 }
 
 // ── Probador virtual ─────────────────────────────────────

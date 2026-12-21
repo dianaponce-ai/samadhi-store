@@ -15,6 +15,7 @@ import * as mp from '../integrations/mercadopago.js';
 import { importTiendanube, seedBannersIfEmpty } from '../lib/importer.js';
 import * as lince from '../integrations/dragonfish.js';
 import { computeStats, resolveRange } from '../lib/stats-core.js';
+import { customerTable, customerInsights, productInsights, timeInsights, salesIdeas, SEGMENTS } from '../lib/insights.js';
 import * as content from '../lib/content.js';
 import * as tryon from '../integrations/fashn.js';
 import * as probador from '../lib/probador.js';
@@ -288,11 +289,42 @@ admin.put('/categories/:id', (req, res) => {
 admin.delete('/categories/:id', (req, res) => { run('DELETE FROM categories WHERE id = ?', int(req.params.id)); invalidateCatalog(); res.json({ ok: true }); });
 
 // ── Clientes ───────────────────────────────────────────────────
+// Listado de clientas con segmentos (se cruzan con los pedidos pagados por email).
+function customersFiltered(q) {
+  const table = customerTable(
+    all('SELECT id, email, name, phone, created_at, marketing_opt_out FROM customers'),
+    all('SELECT email, name, phone, total, status, paid_at, created_at FROM orders'),
+  );
+  const seg = String(q.seg || '');
+  const term = String(q.q || '').trim().toLowerCase();
+  let rows = table;
+  if (seg === 'acepta') rows = rows.filter((c) => !c.optOut);
+  else if (seg === 'baja') rows = rows.filter((c) => c.optOut);
+  else if (SEGMENTS[seg]) rows = rows.filter((c) => c.segment === seg);
+  if (term) rows = rows.filter((c) => c.name.toLowerCase().includes(term) || c.email.includes(term) || c.phone.toLowerCase().includes(term));
+  const sort = { gasto: (a, b) => b.spent - a.spent, compras: (a, b) => b.orders - a.orders || b.spent - a.spent, nombre: (a, b) => a.name.localeCompare(b.name, 'es') }[q.sort]
+    || ((a, b) => String(b.last_paid || b.last_order || b.created_at || '').localeCompare(String(a.last_paid || a.last_order || a.created_at || '')));
+  rows.sort(sort);
+  const counts = Object.fromEntries(Object.keys(SEGMENTS).map((k) => [k, table.filter((c) => c.segment === k).length]));
+  counts.acepta = table.filter((c) => !c.optOut).length; counts.baja = table.length - counts.acepta;
+  return { table, rows, counts };
+}
 admin.get('/customers', (req, res) => {
-  const q = String(req.query.q || '');
-  res.json({ rows: all(`SELECT c.*, COUNT(o.id) AS orders, COALESCE(SUM(CASE WHEN o.paid_at IS NOT NULL AND o.status NOT IN ('refunded','cancelled') THEN o.total END),0) AS spent,
-      MAX(o.created_at) AS last_order FROM customers c LEFT JOIN orders o ON o.customer_id = c.id
-      ${q ? 'WHERE c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ?' : ''} GROUP BY c.id ORDER BY last_order DESC LIMIT 500`, ...(q ? Array(3).fill(`%${q}%`) : [])) });
+  const { table, rows, counts } = customersFiltered(req.query);
+  const per = 100, page = Math.max(1, int(req.query.page, 1));
+  res.json({
+    rows: rows.slice((page - 1) * per, page * per).map(({ paidDates, ...c }) => ({ ...c, label: SEGMENTS[c.segment]?.label })),
+    total: rows.length, all: table.length, page, per, counts, segments: SEGMENTS,
+  });
+});
+admin.get('/customers.csv', (req, res) => {
+  const { rows } = customersFiltered(req.query);
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['nombre', 'email', 'telefono', 'compras', 'total_comprado', 'primera_compra', 'ultima_compra', 'segmento', 'acepta_emails'];
+  const lines = rows.map((c) => [c.name, c.email, c.phone, c.orders, c.spent, (c.first_paid || '').slice(0, 10), (c.last_paid || '').slice(0, 10), SEGMENTS[c.segment]?.label || '', c.optOut ? 'no' : 'sí'].map(esc).join(';'));
+  const seg = /^[a-z_]+$/.test(String(req.query.seg || '')) ? '-' + req.query.seg : '';
+  res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', `attachment; filename="clientas-samadhi${seg}.csv"`);
+  res.send('\ufeff' + [head.join(';'), ...lines].join('\n'));
 });
 admin.get('/customers/:id', (req, res) => {
   const c = get('SELECT * FROM customers WHERE id = ?', int(req.params.id));
@@ -605,3 +637,83 @@ admin.get('/tryon/mask/:id', wrap(async (req, res) => {
   const m = await clothSeg.garmentMask(buf, kind);
   res.set('Content-Type', 'image/png').set('Cache-Control', 'private, max-age=600').send(m.png);
 }));
+
+// ── CRM: emails que recibieron las clientas ────────────────────
+admin.get('/crm/emails', (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const tpl = String(req.query.template || '');
+  const st = String(req.query.status || '');
+  const where = [], p = [];
+  if (q) { where.push('(lower(l.to_email) LIKE ? OR lower(l.subject) LIKE ?)'); p.push(`%${q}%`, `%${q}%`); }
+  if (TEMPLATES[tpl]) { where.push('l.template = ?'); p.push(tpl); }
+  if (st === 'error') where.push("l.status LIKE 'error%'");
+  else if (st) { where.push('l.status = ?'); p.push(st); }
+  const W = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const per = 50, page = Math.max(1, int(req.query.page, 1));
+  const total = get(`SELECT COUNT(*) AS n FROM email_log l ${W}`, ...p).n;
+  const rows = all(`SELECT l.id, l.at, l.template, l.to_email, l.subject, l.status, l.order_id, c.id AS customer_id, c.name AS customer_name, o.number AS order_number
+      FROM email_log l LEFT JOIN customers c ON c.email = lower(l.to_email) LEFT JOIN orders o ON o.id = l.order_id ${W} ORDER BY l.id DESC LIMIT ? OFFSET ?`, ...p, per, (page - 1) * per);
+  const last30 = all("SELECT status, COUNT(*) AS n FROM email_log WHERE at >= datetime('now','-30 days') GROUP BY status");
+  const byTpl = all("SELECT template, COUNT(*) AS n FROM email_log WHERE at >= datetime('now','-30 days') GROUP BY template ORDER BY n DESC");
+  const people = get('SELECT COUNT(*) AS n, SUM(marketing_opt_out) AS baja FROM customers');
+  res.json({
+    rows: rows.map((r) => ({ ...r, label: TEMPLATES[r.template]?.label || r.template })), total, page, per,
+    templates: Object.entries(TEMPLATES).map(([key, t]) => ({ key, label: t.label })),
+    stats: {
+      sent30: last30.filter((r) => r.status === 'enviado' || String(r.status).startsWith('enviado')).reduce((a, r) => a + r.n, 0),
+      errors30: last30.filter((r) => String(r.status).startsWith('error')).reduce((a, r) => a + r.n, 0),
+      total30: last30.reduce((a, r) => a + r.n, 0),
+      byTemplate: byTpl.map((r) => ({ label: TEMPLATES[r.template]?.label || r.template, value: r.n, count: r.n })),
+      customers: people.n, optOut: people.baja || 0,
+    },
+  });
+});
+admin.get('/crm/emails/:id', (req, res) => {
+  const r = get('SELECT id, at, template, to_email, subject, status, html FROM email_log WHERE id = ?', int(req.params.id));
+  if (!r) throw new HttpError(404, 'No encontramos ese email.');
+  res.json(r);
+});
+
+// ── Medición: Google Analytics y Google Tag Manager ────────────
+const GA4_RE = /^G-[A-Z0-9]{4,15}$/, GTM_RE = /^GTM-[A-Z0-9]{4,12}$/;
+admin.get('/tracking', onlyAdmin, (req, res) => res.json({ ...getSetting('tracking'), publicUrl: config.publicUrl }));
+admin.put('/tracking', onlyAdmin, (req, res) => {
+  const b = req.body || {};
+  const ga4Id = String(b.ga4Id || '').trim().toUpperCase(), gtmId = String(b.gtmId || '').trim().toUpperCase();
+  if (ga4Id && !GA4_RE.test(ga4Id)) throw new HttpError(400, 'El ID de Google Analytics empieza con G- (por ejemplo G-AB12CD34EF).');
+  if (gtmId && !GTM_RE.test(gtmId)) throw new HttpError(400, 'El ID de Tag Manager empieza con GTM- (por ejemplo GTM-AB12CDE).');
+  setSetting('tracking', { ga4Id, gtmId, ecommerce: b.ecommerce !== false });
+  invalidateCatalog();
+  res.json({ ok: true, ga4Id, gtmId });
+});
+
+// ── Estadísticas para vender más ───────────────────────────────
+const soldItems = () => all(`SELECT oi.product_id, oi.name, oi.variant_label, oi.qty, oi.unit_price, o.paid_at FROM order_items oi JOIN orders o ON o.id = oi.order_id
+    WHERE o.paid_at IS NOT NULL AND o.status IN ('paid','preparing','ready_pickup','shipped','delivered')`);
+function productData() {
+  const products = all(`SELECT p.id, p.name, p.visible, (SELECT url FROM images i WHERE i.product_id = p.id ORDER BY position, id LIMIT 1) AS image FROM products p`)
+    .map((p) => ({ ...p, image: (p.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp') }));
+  const variants = all('SELECT product_id, color, size, price, promo_price, stock FROM variants');
+  // El talle y el color vienen en la etiqueta de la variante ("Negro · Talle M").
+  const sales = soldItems().map((s) => {
+    const parts = String(s.variant_label || '').split(/\s*·\s*/);
+    const size = (parts.find((x) => /^talle\s/i.test(x)) || '').replace(/^talle\s*/i, '');
+    const color = parts.find((x) => x && !/^talle\s/i.test(x)) || '';
+    return { ...s, size, color };
+  });
+  return productInsights(products, variants, sales);
+}
+const customerData = () => customerInsights(customerTable(
+  all('SELECT id, email, name, phone, created_at, marketing_opt_out FROM customers'),
+  all('SELECT email, name, phone, total, status, paid_at, created_at FROM orders'),
+));
+const timeData = () => timeInsights(all('SELECT total, status, paid_at, created_at FROM orders WHERE paid_at IS NOT NULL'));
+admin.get('/insights/products', (req, res) => res.json(productData()));
+admin.get('/insights/customers', (req, res) => res.json({ ...customerData(), time: timeData() }));
+admin.get('/insights/ideas', (req, res) => {
+  const cust = customerData(), prod = productData(), time = timeData();
+  const carts = get("SELECT COUNT(*) AS active, COALESCE(SUM(subtotal),0) AS value FROM carts WHERE status = 'active'");
+  const u = get("SELECT COUNT(*) AS of, SUM(CASE WHEN paid_at IS NULL THEN 1 ELSE 0 END) AS n FROM orders WHERE created_at >= datetime('now','-90 days') AND COALESCE(source,'') <> 'tiendanube'");
+  const ideas = salesIdeas({ cust, prod, time, carts, tracking: getSetting('tracking'), freeShippingFrom: getSetting('shipping').freeShippingFrom || 0, unpaid: { n: u.n || 0, of: u.of || 0 } });
+  res.json({ ideas, summary: { buyers: cust.totals.buyers, repeatRate: cust.totals.repeatRate, ltv: cust.totals.ltv, stockValue: prod.totals.stockValue, quietValue: prod.totals.quietValue, ticket: time.ticket } });
+});
