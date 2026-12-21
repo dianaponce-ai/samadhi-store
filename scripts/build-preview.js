@@ -55,7 +55,7 @@ ${read('public/assets/store.css')}
 ${body}
 <script>
 window.SAMADHI_EMBED = ${j(cat)};
-window.__SAMADHI_DEMO_USERS = ${j(DEMO_USERS)};
+window.__SAMADHI_DEMO_USERS = ${j(DEMO_USERS.filter((u) => u.kind === 'staff' && u.role === 'admin'))};
 window.__ADMIN_CSS = ${j(adminCss)};
 window.__ADMIN_HTML = ${j(adminHtml)};
 window.__PROBADOR_BASE = ${JSON.stringify(standalone ? 'vendor/mediapipe-pose/' : 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/')};
