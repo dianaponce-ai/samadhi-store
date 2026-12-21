@@ -694,12 +694,19 @@ function productData() {
   const products = all(`SELECT p.id, p.name, p.visible, (SELECT url FROM images i WHERE i.product_id = p.id ORDER BY position, id LIMIT 1) AS image FROM products p`)
     .map((p) => ({ ...p, image: (p.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp') }));
   const variants = all('SELECT product_id, color, size, price, promo_price, stock FROM variants');
-  // El talle y el color vienen en la etiqueta de la variante ("Negro · Talle M").
+  // Las ventas importadas de Tiendanube no traen el id de la prenda: se cruzan por nombre.
+  // El talle y el color salen de la etiqueta de la variante ("Negro · Talle M" o "Negro · M").
+  const byName = new Map(products.map((p) => [p.name.trim().toLowerCase(), p.id]));
+  const norm = (x) => String(x || '').trim().toLowerCase();
+  const SIZES = new Set(variants.map((v) => norm(v.size)).filter(Boolean)), COLORS = new Set(variants.map((v) => norm(v.color)).filter(Boolean));
   const sales = soldItems().map((s) => {
-    const parts = String(s.variant_label || '').split(/\s*·\s*/);
-    const size = (parts.find((x) => /^talle\s/i.test(x)) || '').replace(/^talle\s*/i, '');
-    const color = parts.find((x) => x && !/^talle\s/i.test(x)) || '';
-    return { ...s, size, color };
+    let size = '', color = '';
+    for (const part of String(s.variant_label || '').split(/\s*·\s*/).filter(Boolean)) {
+      const t = part.replace(/^talle\s*/i, '');
+      if (/^talle\s/i.test(part) || (SIZES.has(norm(t)) && !COLORS.has(norm(t)))) size ||= t;
+      else if (!color) color = part;
+    }
+    return { ...s, product_id: s.product_id || byName.get(norm(s.name)) || null, size, color };
   });
   return productInsights(products, variants, sales);
 }
