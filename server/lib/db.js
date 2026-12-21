@@ -324,6 +324,31 @@ if (config.ephemeralSecret) {
   config.ephemeralSecret = false;
 }
 
+/**
+ * Muchas escrituras de una vez. Con Turso cada sentencia suelta es un viaje a la base;
+ * acá van todas juntas en una transacción (un solo envío por tanda). Con archivo local corre normal.
+ * statements: [[sql, ...params], ...]
+ */
+const lit = (v) => {
+  if (v === null || v === undefined) return 'NULL';
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'NULL';
+  if (typeof v === 'bigint') return v.toString();
+  if (typeof v === 'boolean') return v ? '1' : '0';
+  if (Buffer.isBuffer(v) || v instanceof Uint8Array) return `X'${Buffer.from(v).toString('hex')}'`;
+  return `'${String(v).replace(/\u0000/g, '').replace(/'/g, "''")}'`;
+};
+export function inlineSql(sql, params) {
+  let i = 0;
+  return sql.replace(/\?/g, () => lit(params[i++]));
+}
+export function runBatch(statements, chunk = 400) {
+  if (dbKind !== 'turso') return tx(() => { for (const [sql, ...p] of statements) run(sql, ...p); });
+  for (let k = 0; k < statements.length; k += chunk) {
+    const body = statements.slice(k, k + chunk).map(([sql, ...p]) => inlineSql(sql, p).trim().replace(/;$/, '')).join(';\n');
+    db.exec(`BEGIN;\n${body};\nCOMMIT;`);
+  }
+}
+
 /** Archivos subidos desde el panel: en disco con archivo local, en la base con Turso. */
 export function saveFile(name, type, buf) {
   run('INSERT OR REPLACE INTO files(name, type, data) VALUES(?,?,?)', name, type, buf);
