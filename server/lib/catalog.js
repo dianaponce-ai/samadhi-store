@@ -2,7 +2,10 @@ import { all, getSetting } from './db.js';
 import { publicContent } from './content.js';
 import { publicTryon } from '../integrations/fashn.js';
 
+// En Vercel cada instancia tiene su copia: se renueva al minuto para que los cambios hechos en otra se vean.
 let cache = null;
+let cacheAt = 0;
+const CACHE_MS = process.env.VERCEL ? 60000 : Infinity;
 export const invalidateCatalog = () => { cache = null; };
 
 /** Catálogo público: solo productos visibles, con variantes, fotos y categorías. */
@@ -12,7 +15,7 @@ export function publicTracking() {
 }
 
 export function publicCatalog() {
-  if (cache) return cache;
+  if (cache && Date.now() - cacheAt < CACHE_MS) return cache;
   const products = all(`SELECT id, slug, name, ref_code, description, collection, featured, free_shipping, position, created_at
                         FROM products WHERE visible = 1 ORDER BY position, id`);
   const ids = new Set(products.map((p) => p.id));
@@ -46,6 +49,7 @@ export function publicCatalog() {
   const store = getSetting('store');
   const shipping = getSetting('shipping');
   const pay = getSetting('payments');
+  cacheAt = Date.now();
   cache = {
     products: out,
     categories,

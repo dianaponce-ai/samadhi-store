@@ -21,6 +21,7 @@ import * as tryon from '../integrations/fashn.js';
 import * as probador from '../lib/probador.js';
 import * as clothSeg from '../lib/cloth-seg.js';
 import * as tryonMail from '../lib/tryon-mail.js';
+import * as fotosTn from '../lib/fotos-tn.js';
 
 export const admin = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -621,6 +622,14 @@ admin.get('/img-proxy', wrap(async (req, res) => {
   res.set('Content-Type', r.headers.get('content-type') || 'image/webp');
   res.set('Cache-Control', 'private, max-age=3600');
   res.send(Buffer.from(await r.arrayBuffer()));
+}));
+
+// Copia las fotos del catálogo que siguen en Tiendanube a la base de la tienda, por tandas.
+admin.get('/fotos-tn', onlyAdmin, (req, res) => res.json(fotosTn.status()));
+admin.post('/fotos-tn/copiar', onlyAdmin, wrap(async (req, res) => {
+  const r = await fotosTn.copyBatch(int((req.body || {}).limit, 20));
+  invalidateCatalog();
+  res.json(r);
 }));
 
 // Máscara de la prenda con el modelo de recorte de ropa (si está instalado en el servidor).

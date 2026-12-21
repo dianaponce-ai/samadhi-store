@@ -11,8 +11,11 @@ const gaTrack = (event, params) => { try { GA_TRK?.track(event, params); } catch
 const gaItem = (p, v, qty = 1) => ({ item_id: String(p.ref || p.id), item_name: p.name, item_variant: v ? [v.color, v.size, v.other].filter(Boolean).join(' / ') : undefined, price: v ? (v.promo ?? v.price) : (p.promo ?? p.price), quantity: qty });
 
 // ── Fotos ────────────────────────────────────────────────
-const sized = (u, w) => (u && u.includes('mitiendanube.com') ? u.replace(/-1024-1024\.(webp|jpg|png)$/, w >= 1024 ? '-1024-1024.$1' : `-${w}-0.$1`) : u);
-const srcset = (u) => (u && u.includes('mitiendanube.com') ? `${sized(u, 480)} 480w, ${sized(u, 640)} 640w, ${sized(u, 1024)} 1024w` : '');
+const sized = (u, w) => (u && LOCAL_TN.test(u) ? sizedLocal(u, w) : u && u.includes('mitiendanube.com') ? u.replace(/-1024-1024\.(webp|jpg|png)$/, w >= 1024 ? '-1024-1024.$1' : `-${w}-0.$1`) : u);
+// Fotos copiadas de Tiendanube a la tienda: /uploads/tn/<archivo>-1024.webp y su versión de 480 px.
+const LOCAL_TN = /^\/uploads\/tn\/.+-1024\.(webp|jpg|png)$/;
+const sizedLocal = (u, w) => (w >= 1024 ? u : u.replace(/-1024\.(webp|jpg|png)$/, '-480.$1'));
+const srcset = (u) => (u && u.includes('mitiendanube.com') ? `${sized(u, 480)} 480w, ${sized(u, 640)} 640w, ${sized(u, 1024)} 1024w` : u && LOCAL_TN.test(u) ? `${sizedLocal(u, 480)} 480w, ${u} 1024w` : '');
 
 const COLORS = { negro: '#1c1b19', blanco: '#f7f5ef', 'off white': '#eee7d8', beige: '#d8c5a6', 'marrón': '#6b4a34', chocolate: '#4a3326', camel: '#b58556', suela: '#8b5a35', manteca: '#efe2b8', azul: '#2f3d58', celeste: '#a9c3d6', verde: '#5f7a4a', 'verde militar': '#585d3a', 'verde oliva': '#66704a', rosa: '#e2b8b2', rojo: '#a8312b', platino: '#d9d6cf', nude: '#dcbea4', gris: '#8b8983', lima: '#c8d46a', terracota: '#b4573a', mostaza: '#c99a2e', crudo: '#ece4d2', 'bordó': '#6c1f2a' };
 const colorHex = (c) => COLORS[(c || '').toLowerCase()] || '#cfc3b0';
