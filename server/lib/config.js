@@ -13,7 +13,8 @@ export const config = {
   port: Number(env('PORT', '3000')),
   publicUrl: env('PUBLIC_URL', 'http://localhost:3000').replace(/\/$/, ''),
   production: env('NODE_ENV') === 'production',
-  dataDir: env('DATA_DIR', path.join(ROOT, 'data')),
+  // En Vercel sólo se puede escribir en /tmp (sin Turso, los datos se pierden al reiniciar: sirve para vistas previas).
+  dataDir: env('DATA_DIR', process.env.VERCEL ? '/tmp/samadhi-data' : path.join(ROOT, 'data')),
   sessionSecret: env('SESSION_SECRET') || null,
   adminEmail: env('ADMIN_EMAIL'),
   adminPassword: env('ADMIN_PASSWORD'),
