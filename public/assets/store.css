@@ -595,3 +595,12 @@ footer ul button { font-size: 13px; text-align: left; }
 
 .tr-login-note { display: grid; gap: 4px; padding: 14px 16px; background: var(--marfil); border-left: 2px solid var(--oliva); font-size: 14px; }
 .tr-login-note b { font-family: var(--serif); font-size: 19px; font-weight: 500; }
+
+/* Detalles en verde oliva */
+.announce { background: var(--oliva); }
+.bag-count { background: var(--oliva); }
+.btn.solid { background: var(--oliva); border-color: var(--oliva); }
+.btn.solid:hover { background: var(--oliva-osc); border-color: var(--oliva-osc); }
+.chip.on { background: var(--oliva); border-color: var(--oliva); }
+footer { border-top: 2px solid var(--oliva); }
+::selection { background: var(--oliva); color: var(--marfil); }

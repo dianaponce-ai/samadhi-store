@@ -302,3 +302,22 @@ td.r, th.r { text-align: right; }
   .side nav .nav-head { padding: 6px 4px 6px 12px; pointer-events: none; white-space: nowrap; }
   .nav-head i { display: none; }
 }
+
+/* Acento verde oliva en el panel */
+:root { --oliva-osc: #3b4630; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --oliva-osc: #b3c4a0; } }
+:root[data-theme="dark"] { --oliva-osc: #b3c4a0; }
+.side { border-right-color: color-mix(in srgb, var(--oliva) 35%, var(--line)); }
+.side .brand .w { color: var(--oliva); }
+.side nav button[aria-current="page"] { background: var(--oliva); color: var(--panel); }
+.side nav button:not(.nav-head):not([aria-current]):hover { background: var(--oliva-2); }
+.side nav .nav-head { color: var(--oliva); font-weight: 500; }
+.side nav .nav-head:hover { color: var(--oliva-osc); }
+.nav-items { border-left-color: color-mix(in srgb, var(--oliva) 40%, var(--line)); }
+.btn.primary { background: var(--oliva); border-color: var(--oliva); color: var(--panel); }
+.btn.primary:hover { background: var(--oliva-osc); border-color: var(--oliva-osc); opacity: 1; }
+.kpi.accent { background: var(--oliva); border-color: var(--oliva); }
+.tabs button.on, .seg button[aria-pressed="true"] { background: var(--oliva); border-color: var(--oliva); color: var(--panel); }
+.page-head h1 { color: var(--oliva-osc); }
+.card h2 { color: var(--oliva-osc); }
+.login-box .brand .w { color: var(--oliva); }

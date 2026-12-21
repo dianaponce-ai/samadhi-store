@@ -101,7 +101,7 @@ const full = standalone ? `<!doctype html>
 <meta name="description" content="Samadhi Style · Moda, accesorios y estilo. Lo auténtico también se viste.">
 <meta name="theme-color" content="#f4efe6">
 <meta name="robots" content="noindex">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%234c5a3d'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='40' fill='%23f4efe6' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%234c5a3d'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='40' fill='%23f4efe6' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://acdn-us.mitiendanube.com">
 ${page.replace(/^<title>Samadhi Style<\/title>\n<meta name="claude:viewport-fit-sides" content="cover">\n/, '<title>Samadhi Style</title>\n')}` : page;
