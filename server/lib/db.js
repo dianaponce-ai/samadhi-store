@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import LibsqlDatabase from 'libsql';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { config } from './config.js';
@@ -18,10 +18,9 @@ export const dbKind = tursoUrl ? 'turso' : 'archivo';
 
 function openDb() {
   if (tursoUrl) {
-    const Database = createRequire(import.meta.url)('libsql');
     const file = process.env.DB_REPLICA_FILE || path.join(process.env.VERCEL ? '/tmp' : config.dataDir, 'samadhi-replica.db');
     mkdirSync(path.dirname(file), { recursive: true });
-    const conn = new Database(file, { syncUrl: tursoUrl, authToken: tursoToken });
+    const conn = new LibsqlDatabase(file, { syncUrl: tursoUrl, authToken: tursoToken });
     conn.sync();
     conn.exec('PRAGMA foreign_keys = ON;');
     return conn;
