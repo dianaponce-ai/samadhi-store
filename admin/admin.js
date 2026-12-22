@@ -1287,7 +1287,7 @@ async function viewTryon() {
   if (tryTab.tab === 'uso') {
     pane.innerHTML = `<div class="grid g4" style="margin-bottom:14px">
       <div class="card kpi accent"><div class="l">Pruebas hoy</div><div class="v">${num(st.today)}</div><div class="l">${own ? 'sin costo' : `límite ${num(S.dailyLimit)} por día`}</div></div>
-      <div class="card kpi"><div class="l">Últimos 30 días</div><div class="v">${num(st.month)}</div><div class="l">prendas probadas</div></div>
+      <div class="card kpi"><div class="l">Últimos 30 días</div><div class="v">${num(st.month)}</div><div class="l">prendas probadas${!own && st.avgSeconds ? ` · ${st.avgSeconds} s en promedio${st.avgAiSeconds ? ` (IA: ${st.avgAiSeconds} s)` : ''}` : ''}</div></div>
       <div class="card kpi"><div class="l">Sumadas a la bolsa</div><div class="v">${conv}%</div><div class="l">${num(st.added)} después de probarse</div></div>
       <div class="card kpi"><div class="l">${own ? 'Prendas en el probador' : 'Fotos que no sirvieron'}</div><div class="v">${own ? num(d.garmentsOn ?? 0) : num(st.errors)}</div><div class="l">${own ? 'visibles en la tienda' : 'últimos 30 días'}</div></div></div>
       <div class="card"><h2>Lo más probado · 30 días</h2>${st.top.length ? `<div class="tablewrap"><table><thead><tr><th>Prenda</th><th class="r">Pruebas</th><th class="r">A la bolsa</th></tr></thead><tbody>

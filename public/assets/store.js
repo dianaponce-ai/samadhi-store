@@ -1448,9 +1448,10 @@ async function runTryon() {
     const size = await new Promise((ok) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok(null); i.src = tr.base; });
     const gImgs = imagesFor(tr.p, tr.color); // sólo fotos del color elegido (y las generales), así Gemini no mezcla colores
     const st = await api('/api/tryon', { productId: tr.p.id, image: tr.img, photo: tr.base, photoSize: size, garmentUrl: gImgs[tr.img] || gImgs[0], garmentUrls: [...new Set([...gImgs.slice(0, 3), gImgs[tr.img] || gImgs[0]])].slice(0, 3), color: tr.color, kind: CAT.tryon.garments?.[tr.p.id]?.kind || null, name: tr.p.name });
+    // Con Gemini la foto viene en la misma respuesta; con FASHN y en modo prueba se consulta hasta que esté.
     for (let i = 0; i < 80; i++) {
-      await new Promise((ok) => setTimeout(ok, i === 0 ? 400 : 1500));
-      const r = await api('/api/tryon/' + encodeURIComponent(st.id));
+      if (st.status !== 'completed') await new Promise((ok) => setTimeout(ok, i === 0 ? 400 : 1500));
+      const r = st.status === 'completed' ? st : await api('/api/tryon/' + encodeURIComponent(st.id));
       if (r.status === 'completed') { tr.log = r.log; tr.mock = !!r.mock; tr.result = r.image ? await toJpeg(r.image) : null; tr.cmp = 0; tr.look.push(tr.p); break; }
     }
     if (!tr.result && !tr.mock) throw new Error('Tardó demasiado. Probá de nuevo.');

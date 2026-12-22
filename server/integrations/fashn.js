@@ -27,6 +27,8 @@ CREATE INDEX IF NOT EXISTS tryon_log_at ON tryon_log(at);
 `);
 // Quién se probó cada prenda (clienta con cuenta). Las fotos no se guardan nunca.
 if (!all('PRAGMA table_info(tryon_log)').some((c) => c.name === 'customer_id')) db.exec('ALTER TABLE tryon_log ADD COLUMN customer_id INTEGER; CREATE INDEX IF NOT EXISTS tryon_log_customer ON tryon_log(customer_id);');
+// Cuánto tardó sólo la IA (ms es la espera completa): sirve para saber de dónde viene la demora.
+if (!all('PRAGMA table_info(tryon_log)').some((c) => c.name === 'ai_ms')) db.exec('ALTER TABLE tryon_log ADD COLUMN ai_ms INTEGER;');
 
 const API = 'https://api.fashn.ai/v1';
 // engine: 'samadhi' (motor propio, en el navegador), 'gemini' (IA de Google) o 'fashn' (IA de FASHN). Los dos últimos se pagan por imagen.
@@ -98,19 +100,27 @@ export async function startTryon({ productId, image = 0, photo, photoSize, color
     const g = get('SELECT kind FROM tryon_garments WHERE product_id = ?', p.id);
     const cats = all('SELECT c.name FROM product_categories pc JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = ?', p.id).map((c) => c.name);
     const kind = resolveKind(g?.kind, p.name, cats);
-    const job = { gemini: true, logId, started: Date.now(), productId: p.id, done: null, error: null };
-    jobs.set(id, job);
-    (async () => {
-      try {
-        // Todas las fotos del producto (hasta 3): la de la modelo da el largo y el calce; la de percha o detalle, los detalles.
-        const urls = [...new Set([...imgs.slice(0, 3).map((x) => x.url), garment])].slice(0, 3);
-        const garments = (await Promise.allSettled(urls.map(loadGarment))).filter((x) => x.status === 'fulfilled').map((x) => x.value);
-        if (!garments.length) throw Object.assign(new Error('No pudimos cargar la foto de la prenda.'), { code: 'servicio' });
-        const r = await geminiTryOn({ apiKey: config.gemini.apiKey, model: config.gemini.model, person: photo, personSize: Array.isArray(photoSize) ? photoSize : null, garments, kind, name: mine.length ? `${p.name} (${want})` : p.name });
-        job.done = r.image;
-      } catch (e) { job.error = e; console.error('[probador gemini]', e.code, e.detail || e.message); }
-    })();
-    return { id };
+    // La foto se genera dentro de este mismo pedido. En Vercel, lo que queda corriendo después de responder se puede
+    // pausar, y la consulta siguiente puede caer en otra instancia que no conoce el trabajo.
+    const started = Date.now();
+    let aiStart = null, aiMs = null;
+    const log = (status, error = null) => run('UPDATE tryon_log SET status = ?, ms = ?, ai_ms = ?, error = ? WHERE id = ?', status, Date.now() - started, aiStart ? aiMs ?? Date.now() - aiStart : null, error, logId);
+    try {
+      // Todas las fotos del producto (hasta 3): la de la modelo da el largo y el calce; la de percha o detalle, los detalles.
+      const urls = [...new Set([...imgs.slice(0, 3).map((x) => x.url), garment])].slice(0, 3);
+      const garments = (await Promise.allSettled(urls.map(loadGarment))).filter((x) => x.status === 'fulfilled').map((x) => x.value);
+      if (!garments.length) throw Object.assign(new Error('No pudimos cargar la foto de la prenda.'), { code: 'servicio' });
+      aiStart = Date.now();
+      const r = await geminiTryOn({ apiKey: config.gemini.apiKey, model: config.gemini.model, person: photo, personSize: Array.isArray(photoSize) ? photoSize : null, garments, kind, name: mine.length ? `${p.name} (${want})` : p.name });
+      aiMs = Date.now() - aiStart;
+      log('lista');
+      console.log('[probador gemini]', r.model, `${garments.length} fotos`, `IA ${aiMs}ms`, `total ${Date.now() - started}ms`);
+      return { status: 'completed', image: r.image, log: logId };
+    } catch (e) {
+      console.error('[probador gemini]', e.code, e.detail || e.message);
+      log('error', `${e.code}: ${e.detail || e.message}`.slice(0, 200));
+      throw new HttpError(e.code === 'sin-clave' ? 503 : 422, e.message, { code: e.code });
+    }
   }
   const r = await fetch(`${API}/run`, {
     method: 'POST', signal: AbortSignal.timeout(30000),
@@ -142,12 +152,6 @@ export async function pollTryon(id) {
   const j = jobs.get(String(id));
   if (!j) throw new HttpError(404, 'Esta prueba ya venció. Volvé a generarla.');
   const finish = (status, error = null) => { run('UPDATE tryon_log SET status = ?, ms = ?, error = ? WHERE id = ?', status, Date.now() - j.started, error, j.logId); };
-  if (j.gemini) {
-    if (j.done) { finish('lista'); jobs.delete(id); return { status: 'completed', image: j.done, log: j.logId }; }
-    if (j.error) { finish('error', `${j.error.code}: ${j.error.detail || j.error.message}`.slice(0, 200)); jobs.delete(id); throw new HttpError(j.error.code === 'sin-clave' ? 503 : 422, j.error.message, { code: j.error.code }); }
-    if (Date.now() - j.started > 120e3) { finish('error', 'tiempo agotado'); jobs.delete(id); throw new HttpError(504, 'Tardó demasiado. Probá de nuevo.'); }
-    return { status: 'processing' };
-  }
   if (j.mock) {
     if (Date.now() - j.started < 2500) return { status: 'processing' };
     finish('prueba'); jobs.delete(id);
@@ -200,8 +204,9 @@ export function tryonStats() {
     FROM tryon_log t JOIN products p ON p.id = t.product_id WHERE t.at > datetime('now','-30 days') AND t.status IN ('lista','prueba','propio') GROUP BY t.product_id, p.id, p.name ORDER BY tries DESC LIMIT 10`);
   const errors = get(`SELECT COUNT(*) n FROM tryon_log WHERE at > datetime('now','-30 days') AND status = 'error'`).n;
   const avg = get(`SELECT AVG(ms) ms FROM tryon_log WHERE at > datetime('now','-30 days') AND status = 'lista'`).ms;
+  const ai = get(`SELECT AVG(ai_ms) ms FROM tryon_log WHERE at > datetime('now','-30 days') AND status = 'lista'`).ms;
   const today = day(1), month = day(30);
-  return { today: today.n, month: month.n, added: month.a || 0, errors, avgSeconds: avg ? Math.round(avg / 100) / 10 : null, top };
+  return { today: today.n, month: month.n, added: month.a || 0, errors, avgSeconds: avg ? Math.round(avg / 100) / 10 : null, avgAiSeconds: ai ? Math.round(ai / 100) / 10 : null, top };
 }
 
 /** Foto de la prenda en base64 (del CDN de Tiendanube o de los archivos de la tienda). */
