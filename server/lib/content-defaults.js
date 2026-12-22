@@ -1,4 +1,4 @@
-// Textos editables de la tienda: preguntas frecuentes, términos y condiciones y política de cambios.
+// Textos editables de la tienda: preguntas frecuentes, términos y condiciones, política de cambios y política de privacidad.
 // Sin dependencias: lo usa el servidor y también la vista previa.
 // Los textos legales son un punto de partida: conviene que los revise quien asesora a la tienda.
 // Formato simple: "## Título", "### Subtítulo", "- ítem de lista", **negrita** y párrafos separados por una línea en blanco.
@@ -42,10 +42,7 @@ Samadhi Style · [Razón social] · CUIT [completar] · [Domicilio del local], L
 Se rigen por nuestra **Política de cambios y devoluciones**, que forma parte de estos términos. Tenés derecho a revocar la compra dentro de los 10 días corridos desde que recibís el producto (artículo 34 de la Ley 24.240 y artículo 1110 del Código Civil y Comercial), usando el Botón de arrepentimiento.
 
 ### Cuenta y datos personales
-- Usamos tus datos sólo para procesar tus pedidos, enviarte avisos sobre ellos y, si no te diste de baja, recordatorios de tu bolsa. No vendemos ni cedemos tus datos.
-- Podés pedir acceso, corrección o eliminación de tus datos escribiéndonos.
-- El titular de los datos personales tiene la facultad de ejercer el derecho de acceso a los mismos en forma gratuita a intervalos no inferiores a seis meses, salvo que se acredite un interés legítimo al efecto, conforme lo establecido en el artículo 14, inciso 3 de la Ley N° 25.326.
-- La AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.
+Cómo usamos y cuidamos tus datos está explicado en nuestra **Política de privacidad**, que está al pie de la página y forma parte de estos términos.
 
 ### Propiedad intelectual
 Las fotos, textos, marca y diseño del sitio son de Samadhi Style. No se pueden usar sin autorización.
@@ -80,4 +77,60 @@ Si una prenda llegó con una falla o no es la que pediste, avisanos dentro de lo
 - Pagos con Mercado Pago: el reintegro se hace en el mismo medio. En tarjetas de crédito puede verse en el resumen siguiente.
 - Pagos por transferencia: te transferimos a una cuenta a nombre de quien hizo la compra.`;
 
-export const CONTENT_DEFAULTS = { faq: DEFAULT_FAQ, terms: DEFAULT_TERMS, returns: DEFAULT_RETURNS, reviewsEnabled: true, reviewsMinRating: 0 };
+export const DEFAULT_PRIVACY = `## Política de privacidad
+
+Acá te contamos qué datos tuyos usa la tienda online de **Samadhi Style**, para qué, con quién los compartimos y cómo podés pedir que los corrijamos o los borremos.
+
+### Quién es responsable de tus datos
+Samadhi Style · [Razón social] · CUIT [completar] · [Domicilio del local], La Plata, Provincia de Buenos Aires. WhatsApp (0221) 5046554 · [email de contacto].
+
+### Qué datos guardamos
+- **Si comprás:** nombre, email, teléfono, DNI, dirección de entrega, las prendas que elegiste y el estado del pago y del envío.
+- **Si creás una cuenta:** nombre, email y contraseña, que se guarda cifrada y nadie puede leer. Desde "Mi cuenta" podés sumar tu teléfono y tu DNI, si querés.
+- **Si dejás prendas en la bolsa:** cuando ingresaste a tu cuenta o escribiste tu email para comprar, guardamos esas prendas junto con tu nombre y tu email, aunque no termines la compra.
+- **Si usás el probador virtual:** qué prendas te probaste, cuándo y si después las sumaste a la bolsa. Tu foto no la guardamos.
+- **Si pedís un arrepentimiento:** tu nombre, tu email, el pedido y el motivo, si lo escribiste.
+- **Si compraste en nuestra tienda online anterior:** conservamos los datos de esas compras.
+
+Los datos que te pedimos al comprar los necesitamos para cobrar, entregar y facturar: sin ellos no podemos procesar el pedido. Crear una cuenta y usar el probador es optativo. No vemos ni guardamos los datos de tu tarjeta: los cargás directamente en Mercado Pago.
+
+### Para qué los usamos
+- Preparar, cobrar, entregar y facturar tus pedidos, y hacer cambios y devoluciones.
+- Mandarte avisos sobre tu compra y responder tus consultas.
+- Recordarte por email las prendas que dejaste en la bolsa o que te probaste. Cada uno de esos emails tiene un enlace para darte de baja.
+- Saber qué prendas interesan más y evitar abusos en el uso de la tienda.
+
+### El probador virtual y tu foto
+- Para mostrarte cómo te queda una prenda, enviamos la foto que subís y las fotos de la prenda a **Google (Gemini)**, un servicio de inteligencia artificial que genera la imagen. Google las procesa en sus servidores, que pueden estar fuera de la Argentina, según sus propias condiciones.
+- La tienda **no guarda tu foto ni la imagen generada**.
+- Si elegís que recordemos tu foto, queda guardada sólo en tu navegador. Podés borrarla cuando quieras desde el mismo probador.
+- Usarlo es optativo. Es para mayores de 18 años, y la foto tiene que ser tuya o tenés que contar con el permiso de la persona que aparece.
+
+### Con quién los compartimos
+No vendemos tus datos. Los compartimos sólo con los servicios que hacen falta para que la tienda funcione:
+- **Mercado Pago**, para cobrar tu compra.
+- **Andreani**, para entregar tu pedido.
+- **Google**, para generar las imágenes del probador virtual. También nos provee las tipografías del sitio, y para eso recibe la dirección IP de tu dispositivo.
+- **Los proveedores de alojamiento, base de datos y envío de emails** de la tienda.
+
+También podemos entregarlos si nos lo exige una autoridad con facultades para hacerlo.
+
+Algunos de estos proveedores guardan los datos en otros países, entre ellos Estados Unidos. Al usar la tienda, aceptás que tus datos se procesen ahí para los fines que te contamos en esta política.
+
+### Cookies y datos en tu navegador
+Usamos una cookie para mantener tu sesión iniciada, que dura hasta 30 días. Además, tu navegador guarda tu bolsa, tus favoritos, tu cupón, el acceso a tu último pedido y, si lo pediste, tu foto del probador. Hoy no usamos cookies de publicidad ni de medición. Podés borrar todo esto desde la configuración de tu navegador.
+
+### Cuánto tiempo los guardamos
+Guardamos los datos de tu cuenta mientras la tengas, y los de tus compras durante el tiempo que exigen las normas fiscales, contables y de defensa del consumidor. Cuando ya no hacen falta, los borramos.
+
+### Tus derechos
+- Podés pedirnos ver, corregir, actualizar o borrar tus datos, sin costo. Escribinos por WhatsApp al (0221) 5046554 o a [email de contacto]. Para cuidarte, te vamos a pedir que acredites tu identidad.
+- Respondemos los pedidos de acceso dentro de los 10 días corridos, y los de corrección o borrado dentro de los 5 días hábiles.
+- Si la ley nos obliga a conservar algún dato, por ejemplo el de una factura, te lo vamos a avisar.
+- El titular de los datos personales tiene la facultad de ejercer el derecho de acceso a los mismos en forma gratuita a intervalos no inferiores a seis meses, salvo que se acredite un interés legítimo al efecto, conforme lo establecido en el artículo 14, inciso 3 de la Ley N° 25.326.
+- La AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.
+
+### Cambios en esta política
+Si cambiamos la forma en que usamos tus datos, actualizamos este texto. La versión vigente es siempre la que está publicada en esta página.`;
+
+export const CONTENT_DEFAULTS = { faq: DEFAULT_FAQ, terms: DEFAULT_TERMS, returns: DEFAULT_RETURNS, privacy: DEFAULT_PRIVACY, reviewsEnabled: true, reviewsMinRating: 0 };

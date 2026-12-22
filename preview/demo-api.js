@@ -221,7 +221,7 @@ function publicCatalog() {
     tryon: { requireLogin: S.settings.tryon.requireLogin !== false, ...(S.settings.tryon.engine === 'fashn' ? { enabled: S.settings.tryon.enabled, engine: 'fashn', mock: true, hidden: tryonHidden() }
       : S.settings.tryon.engine === 'gemini' ? { enabled: S.settings.tryon.enabled, engine: 'gemini', hidden: tryonHidden(), garments: Object.fromEntries(Object.entries(S.garments).filter(([id, g]) => g.status === 'aprobada').map(([id, { status, source, ...g }]) => [id, g])) }
       : { enabled: S.settings.tryon.enabled, engine: 'samadhi', garments: Object.fromEntries(Object.entries(S.garments).filter(([id, g]) => g.status === 'aprobada' && S.products.find((p) => p.id === Number(id))?.visible).map(([id, { status, source, ...g }]) => [id, g])), hidden: [] }) },
-    content: { faq: S.settings.content.faq, terms: S.settings.content.terms, returns: S.settings.content.returns, reviews: S.settings.content.reviewsEnabled },
+    content: { faq: S.settings.content.faq, terms: S.settings.content.terms, returns: S.settings.content.returns, privacy: S.settings.content.privacy, reviews: S.settings.content.reviewsEnabled },
     payments: { installments: st.payments.installments || 1, transfer: st.payments.transferEnabled ? { discount: st.payments.transferDiscount || 0 } : null },
   };
 }
@@ -736,7 +736,7 @@ function adminRoute(method, path, q, b, raw) {
     onlyAdmin();
     const c = S.settings.content;
     if (Array.isArray(b.faq)) c.faq = b.faq.map((x) => ({ q: String(x.q || '').trim(), a: String(x.a || '').trim() })).filter((x) => x.q && x.a).slice(0, 40);
-    for (const k of ['terms', 'returns']) if (b[k] !== undefined) c[k] = String(b[k]).slice(0, 40000);
+    for (const k of ['terms', 'returns', 'privacy']) if (b[k] !== undefined) c[k] = String(b[k]).slice(0, 40000);
     if (b.reviewsEnabled !== undefined) c.reviewsEnabled = !!b.reviewsEnabled;
     if (b.reviewsMinRating !== undefined) c.reviewsMinRating = Number(b.reviewsMinRating) || 0;
     return { ok: true };

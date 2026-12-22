@@ -275,6 +275,7 @@ test('estadísticas por rango de fechas', async () => {
 test('seguir mi pedido, botón de arrepentimiento y contenido', async () => {
   const { data: cat } = await json('/api/catalog');
   assert.ok(cat.content.faq.length >= 5 && cat.content.terms.includes('Términos') && cat.content.returns.includes('arrepentimiento'));
+  assert.ok(cat.content.privacy.includes('Google (Gemini)') && cat.content.privacy.includes('25.326'));
   const v = cat.products.flatMap((p) => p.variants).find((x) => x.stock === null || x.stock > 2);
   const co = await json('/api/checkout', { method: 'POST', body: { items: [{ variant_id: v.id, qty: 1 }], customer: { name: 'Seguimiento Prueba', email: 'track@prueba.com', phone: '1155556666', dni: '30111666' }, shipping: { method: 'retiro' } } });
   await json('/api/dev/mock-payment', { method: 'POST', body: { token: co.data.token, approve: true } });
@@ -295,6 +296,10 @@ test('seguir mi pedido, botón de arrepentimiento y contenido', async () => {
   assert.ok((await json('/api/admin/withdrawals', { headers: H })).data.some((x) => x.code === w.data.code));
   await json('/api/admin/content', { method: 'PUT', headers: H, body: { faq: [{ q: '¿Hacen envíos?', a: 'Sí.' }] } });
   assert.equal((await json('/api/catalog')).data.content.faq.length, 1);
+  await json('/api/admin/content', { method: 'PUT', headers: H, body: { privacy: '## Privacidad editada' } });
+  const edited = (await json('/api/catalog')).data.content;
+  assert.equal(edited.privacy, '## Privacidad editada');
+  assert.ok(edited.terms.includes('Términos') && edited.faq.length === 1);
   const rv = await json('/api/reviews');
   assert.equal(rv.data.connected, false);
 });

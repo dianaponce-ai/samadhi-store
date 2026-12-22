@@ -31,12 +31,12 @@ export function saveContent(b) {
   const txt = (v, d, max) => (v === undefined ? d : String(v).slice(0, max));
   setSetting('content', {
     faq: Array.isArray(b.faq) ? b.faq.map((x) => ({ q: String(x.q || '').trim().slice(0, 200), a: String(x.a || '').trim().slice(0, 2000) })).filter((x) => x.q && x.a).slice(0, 40) : cur.faq,
-    terms: txt(b.terms, cur.terms, 40000), returns: txt(b.returns, cur.returns, 40000),
+    terms: txt(b.terms, cur.terms, 40000), returns: txt(b.returns, cur.returns, 40000), privacy: txt(b.privacy, cur.privacy, 40000),
     reviewsEnabled: b.reviewsEnabled === undefined ? cur.reviewsEnabled : !!b.reviewsEnabled,
     reviewsMinRating: b.reviewsMinRating === undefined ? cur.reviewsMinRating : Math.min(5, Math.max(0, Number(b.reviewsMinRating) || 0)),
   });
 }
-export const publicContent = () => { const c = contentSettings(); return { faq: c.faq, terms: c.terms, returns: c.returns, reviews: c.reviewsEnabled }; };
+export const publicContent = () => { const c = contentSettings(); return { faq: c.faq, terms: c.terms, returns: c.returns, privacy: c.privacy, reviews: c.reviewsEnabled }; };
 
 // ── Seguir mi pedido ──
 const cleanNumber = (n) => String(n || '').toUpperCase().replace(/\s+/g, '').replace(/^#/, '');

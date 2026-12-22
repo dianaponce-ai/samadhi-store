@@ -1410,7 +1410,7 @@ async function viewContent() {
       <div class="faq-ed-f"><input data-k="q" value="${esc(x.q)}" placeholder="Pregunta" aria-label="Pregunta ${i + 1}"><textarea data-k="a" rows="3" placeholder="Respuesta" aria-label="Respuesta ${i + 1}">${esc(x.a)}</textarea></div>
       <div class="faq-ed-b"><button type="button" class="btn sm" data-mv="-1" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button type="button" class="btn sm" data-mv="1" ${i < faq.length - 1 ? '' : 'disabled'} aria-label="Bajar">↓</button><button type="button" class="btn sm" data-rm aria-label="Quitar">✕</button></div></div>`).join('');
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>Contenido</h1><div class="sub">Preguntas frecuentes de la home, términos y condiciones, política de cambios y reseñas de Google.</div></div></div>
+    <div class="page-head"><div><h1>Contenido</h1><div class="sub">Preguntas frecuentes de la home, términos y condiciones, política de cambios, privacidad y reseñas de Google.</div></div></div>
     <form class="card" id="faqF"><div class="card-head"><h2>Preguntas frecuentes</h2><span class="small muted">Se muestran en la home, en este orden. Podés usar **negrita**.</span></div>
       <div id="faqEd">${faqHTML()}</div>
       <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn" id="faqAdd">Agregar pregunta</button><button class="btn primary" type="submit">Guardar preguntas</button></div></form>
@@ -1421,6 +1421,9 @@ async function viewContent() {
       <form class="card legal-ed" data-field="returns"><div class="card-head"><h2>Cambios y devoluciones</h2></div>
         <p class="small muted">Incluye el derecho de arrepentimiento de 10 días que exige la ley. El Botón de arrepentimiento está en el pie de todas las páginas.</p>
         <textarea name="returns" rows="18">${esc(d.returns)}</textarea><button class="btn primary" type="submit">Guardar política</button></form>
+      <form class="card legal-ed" data-field="privacy"><div class="card-head"><h2>Política de privacidad</h2></div>
+        <p class="small muted">Completá los mismos datos entre corchetes que en los términos. Si cambiás de servicio de pagos, envíos o probador, o activás Google Analytics, actualizá este texto.</p>
+        <textarea name="privacy" rows="18">${esc(d.privacy)}</textarea><button class="btn primary" type="submit">Guardar privacidad</button></form>
     </div>
     <form class="card" id="revF" style="margin-top:14px"><div class="card-head"><h2>Reseñas de Google</h2><span class="pill ${d.google.connected ? 's-delivered' : 's-pending_payment'}">${d.google.connected ? 'Ficha conectada' : 'Falta conectar la ficha'}</span></div>
       <p class="small muted">${d.google.connected ? 'Se muestran las reseñas de tu ficha de Google (Google entrega hasta 5, las más relevantes). Se actualizan cada 12 horas.' : 'Para mostrarlas hacen falta la clave de Google Places API y el Place ID de tu ficha en el archivo .env (GOOGLE_PLACES_API_KEY y GOOGLE_PLACE_ID). Mientras tanto la sección no aparece en la tienda.'}</p>

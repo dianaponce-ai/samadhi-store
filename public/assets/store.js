@@ -613,6 +613,7 @@ function renderDrawer() {
       <div class="tot big"><span>Total</span><span class="money">${fmt(total)}</span></div>
       <button class="btn solid wide" id="payBtn" ${co.busy ? 'disabled' : ''}>${co.busy ? 'Preparando tu pedido…' : payWith === 'transferencia' ? 'Confirmar pedido' : 'Pagar con Mercado Pago'}</button>
       <div class="mp-note">${payWith === 'transferencia' ? 'Reservamos tus prendas mientras transferís' : `Pago seguro en Mercado Pago${cuotas() ? ` · hasta ${cuotas()} cuotas sin interés` : ''}`}</div>
+      <p class="note" style="text-align:center">Cómo cuidamos tus datos: ${privacyLink}</p>
       <button class="link-btn" id="backBag" style="justify-self:center">Volver a la bolsa</button>
     </div>`;
 }
@@ -825,7 +826,7 @@ function renderAccount() {
       ${reg ? fl('name', 'Nombre y apellido', 'autocomplete="name"') : ''}
       ${fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"')}
       ${fl('password', 'Contraseña', `type="password" autocomplete="${reg ? 'new-password' : 'current-password'}"`)}
-      ${reg ? '<p class="note">Al menos 10 caracteres.</p>' : ''}
+      ${reg ? `<p class="note">Al menos 10 caracteres.</p><p class="note">Cómo cuidamos tus datos: ${privacyLink}</p>` : ''}
       <button class="btn solid wide" type="submit" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Un momento…' : reg ? 'Crear mi cuenta' : 'Ingresar'}</button>
       <button class="link-btn" type="button" data-av="${reg ? 'login' : 'register'}" style="justify-self:center">${reg ? 'Ya tengo cuenta' : 'Crear una cuenta'}</button>
       ${reg ? '' : '<button class="link-btn" type="button" data-av="forgot" style="justify-self:center">¿Olvidaste tu contraseña?</button>'}
@@ -951,6 +952,7 @@ function route() {
   else if (h === 'arrepentimiento') openTrack('withdraw');
   else if (h === 'terminos') openLegal('terms');
   else if (h === 'cambios') openLegal('returns');
+  else if (h === 'privacidad') openLegal('privacy');
 }
 
 function bindGlobal() {
@@ -1230,14 +1232,16 @@ function bindTrack() {
   $('#legal').addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeAll(); });
 }
 
-// ── Términos y condiciones / Política de cambios ─────────
+// ── Términos y condiciones / Cambios / Privacidad ────────
+const LEGAL = { terms: 'Términos y condiciones', returns: 'Cambios y devoluciones', privacy: 'Política de privacidad' };
+// En otra pestaña, para no perder lo que se está completando (compra, registro o probador).
+const privacyLink = '<a href="/#privacidad" target="_blank" rel="noopener" style="text-decoration:underline">Política de privacidad</a>';
 function openLegal(which) {
-  const c = CAT.content || {};
-  const txt = which === 'terms' ? c.terms : c.returns;
-  const other = which === 'terms' ? ['returns', 'Política de cambios y devoluciones'] : ['terms', 'Términos y condiciones'];
+  const txt = (CAT.content || {})[which] || '';
+  const others = Object.keys(LEGAL).filter((k) => k !== which);
   closeAll();
-  $('#legal').innerHTML = dhead(which === 'terms' ? 'Términos y condiciones' : 'Cambios y devoluciones') + `<div class="dbody"><article class="doc-body">${miniMd(txt)}</article>
-    <div class="doc-foot"><button class="btn" type="button" data-legal="${other[0]}">${other[1]}</button>${which === 'returns' ? '<button class="btn solid" type="button" data-withdraw>Botón de arrepentimiento</button>' : ''}</div></div>`;
+  $('#legal').innerHTML = dhead(LEGAL[which]) + `<div class="dbody"><article class="doc-body">${miniMd(txt)}</article>
+    <div class="doc-foot">${others.map((k) => `<button class="btn" type="button" data-legal="${k}">${LEGAL[k]}</button>`).join('')}${which === 'returns' ? '<button class="btn solid" type="button" data-withdraw>Botón de arrepentimiento</button>' : ''}</div></div>`;
   openLayer('#legal');
   $('#legal .dbody').scrollTop = 0;
 }
@@ -1403,7 +1407,7 @@ function renderTryon() {
       <label class="tr-check"><input type="checkbox" data-consent ${tr.consent ? 'checked' : ''}> <span>Es una foto mía (o tengo permiso de la persona) y soy mayor de 18 años.</span></label>
       <label class="btn solid wide ${tr.consent ? '' : 'off'}" for="trFile">Subir foto</label>
       ${own() ? `<button class="btn wide ${tr.consent ? '' : 'off'}" type="button" data-live>Usar la cámara (espejo en vivo)</button>` : ''}
-      <p class="note">${privacy}</p></div>`;
+      <p class="note">${privacy} ${privacyLink}</p></div>`;
   } else if (own()) {
     const a = cur?.adj;
     side = `${garment}<div class="tr-step">
