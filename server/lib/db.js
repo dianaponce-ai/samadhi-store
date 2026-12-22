@@ -18,6 +18,14 @@ export const dbKind = tursoUrl ? 'turso' : 'archivo';
 
 function openDb() {
   if (tursoUrl) {
+    // Conexión directa a Turso (sin réplica): con las fotos guardadas en la base, la réplica bajaba
+    // la base entera en cada arranque y agotaba la cuota de sincronización del plan.
+    // DB_EMBEDDED_REPLICA=1 vuelve a la réplica local en /tmp.
+    if (process.env.DB_EMBEDDED_REPLICA !== '1') {
+      const conn = new LibsqlDatabase(tursoUrl, { authToken: tursoToken });
+      conn.exec('PRAGMA foreign_keys = ON;');
+      return conn;
+    }
     const file = process.env.DB_REPLICA_FILE || path.join(process.env.VERCEL ? '/tmp' : config.dataDir, 'samadhi-replica.db');
     mkdirSync(path.dirname(file), { recursive: true });
     const conn = new LibsqlDatabase(file, { syncUrl: tursoUrl, authToken: tursoToken });
@@ -35,7 +43,7 @@ export const db = openDb();
 // Con Turso, cada instancia trae los cambios que hicieron las otras antes de atender un pedido.
 let lastSync = Date.now();
 export function syncDb(maxAgeMs = 1500) {
-  if (dbKind !== 'turso' || Date.now() - lastSync < maxAgeMs) return;
+  if (dbKind !== 'turso' || process.env.DB_EMBEDDED_REPLICA !== '1' || Date.now() - lastSync < maxAgeMs) return;
   lastSync = Date.now();
   try { db.sync(); } catch (e) { console.error('[base] no se pudo sincronizar:', e.message); }
 }
