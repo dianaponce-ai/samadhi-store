@@ -110,7 +110,64 @@ function syncCart() {
 // ── Banners verticales ───────────────────────────────────
 const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
 const hero = { i: 0, n: 0, timer: null, dur: 7000, busy: false };
+// Portada: tira larga de fotos de la colección nueva que pasa sola. Cada foto lleva a su prenda.
+// COLLAGE: comienzo del nombre de archivo de cada foto elegida, en orden. Las de prendas ocultas o
+// sin stock se saltean solas y, si quedan pocas, se completa con otras prendas de la colección.
+const COLLAGE_TITLE = 'Nueva Colección SS 2027';
+const COLLAGE = [
+  'dsc09197', 'dsc08897', 'a265dcb8', 'dsc09129', 'dsc09241',
+  'img_0665', '5692ef90', '40028e49', 'dsc09181', 'dsc09278',
+  'b61bde42', 'img_0626', 'dsc08900', 'dsc09137', 'img_1085',
+  'dsc09330', 'img_1054', 'e39cde80', 'dsc09185', 'img_0947',
+  'img_0910', 'dsc09228', 'dsc09109', 'c463d327', 'e3f5cb62',
+  'dsc08877', 'img_1003', '316d209e', 'dsc09292',
+];
+const COLLAGE_MIN = 16;
+function collagePhotos() {
+  const pool = CAT.products.filter((p) => p.isNew && p.inStock && p.images.length);
+  const file = (u) => u.split('/').pop();
+  const out = [];
+  for (const id of COLLAGE) {
+    for (const p of pool) {
+      const url = p.images.find((u) => file(u).startsWith(id));
+      if (url) { out.push({ p, url }); break; }
+    }
+  }
+  for (const p of pool) {
+    if (out.length >= COLLAGE_MIN) break;
+    if (!out.some((x) => x.p.id === p.id)) out.push({ p, url: p.images[0] });
+  }
+  return out;
+}
+function renderCollage() {
+  const photos = collagePhotos();
+  if (photos.length < 6) return false;
+  // La tira va dos veces seguidas: al llegar a la mitad vuelve a empezar sin que se note.
+  const strip = (first) => `<div class="cset">${photos.map(({ p, url }, i) => `<a class="ctile" href="#p/${esc(p.slug)}" tabindex="-1" draggable="false"><img ${first && i < 5 ? 'fetchpriority="high"' : 'loading="lazy"'} src="${esc(sized(url, 1024))}" srcset="${esc(srcset(url))}" sizes="(max-width: 800px) 90vw, 45vw" alt="" decoding="async" draggable="false" onerror="__collageFail(this)"></a>`).join('')}</div>`;
+  $('#hero').classList.add('is-collage');
+  $('#hero').removeAttribute('aria-roledescription');
+  $('#slides').innerHTML = `
+    <div class="collage" style="--cdur:${photos.length * 6}s" aria-hidden="true">${strip(true)}${strip(false)}</div>
+    <h1 class="collage-title">${esc(COLLAGE_TITLE)}</h1>
+    <button class="collage-pause" type="button" aria-label="Pausar las fotos" aria-pressed="false"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="i-pause" d="M4.5 2.5v9M9.5 2.5v9"/><path class="i-play" d="M4 2.5l7 4.5-7 4.5z"/></svg></button>`;
+  $('.collage-pause').addEventListener('click', (e) => {
+    const off = $('#hero').classList.toggle('collage-off');
+    e.currentTarget.setAttribute('aria-pressed', String(off));
+  });
+  // Con la página ya cargada se bajan las fotos que faltan, para que no entren vacías.
+  const rest = () => setTimeout(() => $$('.collage img[loading="lazy"]').forEach((im) => { im.loading = 'eager'; }), 1200);
+  if (document.readyState === 'complete') rest(); else window.addEventListener('load', rest, { once: true });
+  return true;
+}
+// Si una foto no carga, se saca de las dos copias de la tira para que sigan iguales.
+window.__collageFail = (img) => {
+  const a = img.closest('.ctile');
+  if (!a?.parentElement) return;
+  const i = [...a.parentElement.children].indexOf(a);
+  $$('.cset').forEach((c) => c.children[i]?.remove());
+};
 function renderHero() {
+  if (renderCollage()) return;
   const banners = CAT.banners.length ? CAT.banners : [];
   hero.n = banners.length;
   if (!hero.n) { $('#hero').hidden = true; return; }

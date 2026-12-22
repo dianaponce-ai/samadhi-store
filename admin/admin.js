@@ -519,7 +519,7 @@ async function viewBanners(editId = null) {
   const list = await api('/banners');
   const b = list.find((x) => x.id === editId) || { eyebrow: '', title: '', subtitle: '', cta_label: 'Ver más', cta_link: '#tienda', image_url: '', video_url: '', tone: 'dark', active: 1 };
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>Banners</h1><div class="sub">Se recorren en vertical en la portada, en este orden.</div></div></div>
+    <div class="page-head"><div><h1>Banners</h1><div class="sub">La portada muestra ahora el collage de la colección nueva. Estos banners quedan guardados y solo aparecen si no hay fotos para el collage.</div></div></div>
     <div class="grid g3">
       <div class="grid" style="align-content:start">${list.map((x, i) => `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
         <img class="banner-prev" src="${esc(thumb(x.image_url))}" alt="">
