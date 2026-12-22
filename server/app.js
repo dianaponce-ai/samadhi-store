@@ -42,7 +42,7 @@ app.get('/uploads/*name', (req, res, next) => {
   const name = [].concat(req.params.name).join('/');
   const f = readStoredFile(name);
   if (!f) return next();
-  res.set('Content-Type', f.type).set('Cache-Control', 'public, max-age=2592000, immutable').send(f.data);
+  res.set('Content-Type', f.type).set('Cache-Control', 'public, max-age=2592000, s-maxage=31536000, immutable').send(f.data);
 });
 app.use('/uploads', express.static(path.join(config.dataDir, 'uploads'), { maxAge: '30d', immutable: true }));
 app.use('/admin', express.static(path.join(ROOT, 'admin'), { index: 'index.html' }));

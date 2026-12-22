@@ -4,9 +4,12 @@ import LibsqlDatabase from 'libsql';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { config } from './config.js';
+import { openPg } from './pg-sync.js';
 
 // Dos formas de guardar los datos:
 // · Archivo local (data/samadhi.db): para un servidor con disco o para probar en la compu.
+// · Postgres (Neon): la base de la tienda en Vercel desde dic 2026. Se habla en SQL de SQLite y
+//   pg-translate.js lo pasa a Postgres; pg-sync.js mantiene la misma forma de uso (sin await).
 // · Turso (base en la nube, compatible con SQLite): para Vercel, donde el disco se borra en cada arranque.
 //   Se usa una réplica local en /tmp que lee rápido; las escrituras van directo a Turso.
 //   Variables: TURSO_DATABASE_URL y TURSO_AUTH_TOKEN (las agrega Vercel al conectar la base; también
@@ -14,9 +17,16 @@ import { config } from './config.js';
 const envEnding = (suffix) => Object.entries(process.env).find(([k, v]) => (k === suffix || k.endsWith('_' + suffix)) && v)?.[1]?.trim() || '';
 export const tursoUrl = envEnding('TURSO_DATABASE_URL') || envEnding('LIBSQL_URL');
 const tursoToken = envEnding('TURSO_AUTH_TOKEN') || envEnding('LIBSQL_AUTH_TOKEN');
-export const dbKind = tursoUrl ? 'turso' : 'archivo';
+// Postgres (Neon): la integración de Vercel agrega DATABASE_URL (o POSTGRES_URL), a veces con un prefijo.
+// Solo cuenta una dirección postgres:// (TURSO_DATABASE_URL también termina en _DATABASE_URL).
+const pgEnv = (suffix) => Object.entries(process.env).find(([k, v]) => (k === suffix || k.endsWith('_' + suffix)) && /^postgres(ql)?:\/\//i.test(String(v || '').trim()))?.[1]?.trim() || '';
+export const pgUrl = pgEnv('NEON_DATABASE_URL') || pgEnv('DATABASE_URL') || pgEnv('POSTGRES_URL');
+export const dbKind = pgUrl ? 'postgres' : tursoUrl ? 'turso' : 'archivo';
+/** Base en la nube (Neon o Turso): los datos no viven en el disco de la función. */
+export const remoteDb = dbKind !== 'archivo';
 
 function openDb() {
+  if (pgUrl) return openPg(pgUrl);
   if (tursoUrl) {
     // Conexión directa a Turso (sin réplica): con las fotos guardadas en la base, la réplica bajaba
     // la base entera en cada arranque y agotaba la cuota de sincronización del plan.
@@ -251,7 +261,7 @@ export const run = (sql, ...p) => {
 };
 
 export function tx(fn) {
-  db.exec('BEGIN IMMEDIATE');
+  db.exec(dbKind === 'postgres' ? 'BEGIN' : 'BEGIN IMMEDIATE');
   try {
     const out = fn();
     db.exec('COMMIT');
@@ -356,6 +366,7 @@ export function inlineSql(sql, params) {
   return sql.replace(/\?/g, () => lit(params[i++]));
 }
 export function runBatch(statements, chunk = 400) {
+  if (dbKind === 'postgres') return db.batch(statements);
   if (dbKind !== 'turso') return tx(() => { for (const [sql, ...p] of statements) run(sql, ...p); });
   for (let k = 0; k < statements.length; k += chunk) {
     const body = statements.slice(k, k + chunk).map(([sql, ...p]) => inlineSql(sql, p).trim().replace(/;$/, '')).join(';\n');

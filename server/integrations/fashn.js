@@ -197,7 +197,7 @@ export function markAdded(logId) { run('UPDATE tryon_log SET added = 1 WHERE id 
 export function tryonStats() {
   const day = (n) => get(`SELECT COUNT(*) n, SUM(added) a FROM tryon_log WHERE at > datetime('now', ?) AND status IN ('lista','prueba','propio')`, `-${n} days`);
   const top = all(`SELECT t.product_id, p.name, COUNT(*) tries, SUM(t.added) added, (SELECT url FROM images WHERE product_id = p.id ORDER BY position LIMIT 1) image
-    FROM tryon_log t JOIN products p ON p.id = t.product_id WHERE t.at > datetime('now','-30 days') AND t.status IN ('lista','prueba','propio') GROUP BY t.product_id ORDER BY tries DESC LIMIT 10`);
+    FROM tryon_log t JOIN products p ON p.id = t.product_id WHERE t.at > datetime('now','-30 days') AND t.status IN ('lista','prueba','propio') GROUP BY t.product_id, p.id, p.name ORDER BY tries DESC LIMIT 10`);
   const errors = get(`SELECT COUNT(*) n FROM tryon_log WHERE at > datetime('now','-30 days') AND status = 'error'`).n;
   const avg = get(`SELECT AVG(ms) ms FROM tryon_log WHERE at > datetime('now','-30 days') AND status = 'lista'`).ms;
   const today = day(1), month = day(30);

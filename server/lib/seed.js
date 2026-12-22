@@ -6,13 +6,13 @@ import { ROOT } from './config.js';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { get, dbKind, runBatch } from './db.js';
+import { get, remoteDb, runBatch } from './db.js';
 
 export async function seedDatabase({ log = () => {} } = {}) {
   // Con Turso y la base vacía: se arma todo en un archivo local y se copia de una vez (fila por fila tardaría muchísimo).
-  if (dbKind === 'turso' && get('SELECT COUNT(*) AS n FROM products').n === 0) {
+  if (remoteDb && get('SELECT COUNT(*) AS n FROM products').n === 0) {
     const file = path.join(tmpdir(), `samadhi-seed-${Date.now()}.db`);
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/TURSO_|LIBSQL_/.test(k)));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/TURSO_|LIBSQL_|DATABASE_URL|POSTGRES_|PG[A-Z]*$/.test(k)));
     const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'scripts/seed-local.js')], { env: { ...env, DB_FILE: file, ADMIN_EMAIL: '', ADMIN_PASSWORD: '' }, stdio: 'inherit' });
     if (r.status !== 0) throw new Error('No se pudo armar el catálogo inicial.');
     const local = new DatabaseSync(file, { readOnly: true });
@@ -41,14 +41,14 @@ export async function seedDatabase({ log = () => {} } = {}) {
   }
   log('catálogo');
   // Portada y probador: con Turso se hace una sola vez (cada publicación no vuelve a recorrerlos).
-  const done = dbKind === 'turso' && get("SELECT 1 AS ok FROM settings WHERE key = '_seed_extras'");
+  const done = remoteDb && get("SELECT 1 AS ok FROM settings WHERE key = '_seed_extras'");
   if (!done) {
     seedHeroVideo(); seedHeroVideos2();
     log('portada');
     const { seedGarments } = await import('./probador.js');
     seedGarments();
     log('probador');
-    if (dbKind === 'turso') runBatch([["INSERT OR REPLACE INTO settings(key, value) VALUES('_seed_extras', '1')"]]);
+    if (remoteDb) runBatch([["INSERT OR REPLACE INTO settings(key, value) VALUES('_seed_extras', '1')"]]);
   }
   const { ensureFirstAdmin } = await import('./auth.js');
   ensureFirstAdmin();

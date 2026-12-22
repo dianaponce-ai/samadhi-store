@@ -61,7 +61,7 @@ export function priceCart(rawItems) {
 
 export function findCoupon(code, subtotal) {
   if (!code) return null;
-  const c = get('SELECT * FROM coupons WHERE code = ? COLLATE NOCASE AND active = 1', String(code).trim());
+  const c = get('SELECT * FROM coupons WHERE UPPER(code) = UPPER(?) AND active = 1', String(code).trim());
   const now = new Date().toISOString().slice(0, 10);
   if (!c) throw new HttpError(404, 'Ese cupón no existe o ya no está activo.');
   if (c.starts_at && now < c.starts_at) throw new HttpError(400, 'Ese cupón todavía no está vigente.');
@@ -242,7 +242,7 @@ export async function applyPayment(payment) {
       run(`UPDATE orders SET status='paid', paid_at=datetime('now'), stock_applied=1 WHERE id=?`, o.id);
       const warnings = o.stock_applied ? [] : applyStock(o.id, -1);
       if (warnings.length) addEvent(o.id, 'alert', 'Stock insuficiente: ' + warnings.join('; '));
-      if (o.coupon_code) run('UPDATE coupons SET uses = uses + 1 WHERE code = ? COLLATE NOCASE', o.coupon_code);
+      if (o.coupon_code) run('UPDATE coupons SET uses = uses + 1 WHERE UPPER(code) = UPPER(?)', o.coupon_code);
       return { newlyPaid: true };
     }
     if (status === 'rejected' && !wasRejected && o.status === 'pending_payment') return { rejected: true };

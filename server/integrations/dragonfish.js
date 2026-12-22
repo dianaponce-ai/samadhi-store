@@ -211,7 +211,7 @@ export function status() {
     mode: config.lince.mode, url: config.lince.mode === 'directo' ? config.lince.url : '', settings: s,
     last, detail: lastOk ? JSON.parse(lastOk.detail) : null, lastOkAt: lastOk?.at || null,
     pendingOrders: pendingOrders(),
-    coverage: get(`SELECT COUNT(*) AS products, SUM(ref_code <> '') AS withCode FROM products WHERE visible = 1`),
+    coverage: get(`SELECT COUNT(*) AS products, SUM(CASE WHEN ref_code <> '' THEN 1 ELSE 0 END) AS withCode FROM products WHERE visible = 1`),
   };
 }
 
