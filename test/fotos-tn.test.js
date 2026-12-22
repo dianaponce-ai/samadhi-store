@@ -33,8 +33,10 @@ test('copia las fotos de Tiendanube a la base y cambia las referencias', async (
     assert.equal(status().pending, 2);
     const r = await copyBatch(10);
     assert.equal(r.copied, 1);
-    assert.equal(r.failed.length, 1);
-    assert.equal(r.pending, 1);
+    assert.equal(r.failedNow.length, 1);
+    assert.equal(r.pending, 0);
+    assert.equal(r.failed, 1);
+    assert.deepEqual(r.failedCatalog, [MALA]);
     assert.ok(asked.includes(TN));
     assert.ok(asked.some((u) => u.endsWith('remera-abc123-480-0.webp')));
   } finally {
