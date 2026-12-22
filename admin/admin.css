@@ -321,3 +321,4 @@ td.r, th.r { text-align: right; }
 .page-head h1 { color: var(--oliva-osc); }
 .card h2 { color: var(--oliva-osc); }
 .login-box .brand .w { color: var(--oliva); }
+.idea h2 { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink); }

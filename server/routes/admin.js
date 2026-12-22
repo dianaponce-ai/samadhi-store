@@ -560,6 +560,17 @@ admin.put('/lince', onlyAdmin, (req, res) => {
 });
 
 // ── Estadísticas ───────────────────────────────────────────────
+// Las ventas importadas de Tiendanube traen el nombre con la variante ("VESTIDO SAMI (Beige, M)") y sin id de prenda:
+// se cruzan con el catálogo por nombre, sin mayúsculas, acentos ni lo que va entre paréntesis.
+const baseName = (n) => String(n || '').replace(/\s*\([^)]*\)\s*$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+function productMatcher() {
+  const rows = all('SELECT id, name, (SELECT url FROM images i WHERE i.product_id = p.id ORDER BY position, id LIMIT 1) AS image FROM products p');
+  const byName = new Map(rows.map((p) => [baseName(p.name), p]));
+  const byId = new Map(rows.map((p) => [p.id, p]));
+  return (item) => (item.product_id && byId.get(item.product_id)) || byName.get(baseName(item.name)) || null;
+}
+const prettyName = (n) => { const b = String(n || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); return b === b.toUpperCase() ? b.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : b; };
+
 admin.get('/stats', (req, res) => {
   const r = resolveRange(req.query.from, req.query.to);
   // Un día de margen por el huso horario; los pedidos más viejos sólo sirven para saber si la clienta es nueva.
@@ -572,9 +583,11 @@ admin.get('/stats', (req, res) => {
   const orders = all(`SELECT id, number, status, email, total, subtotal, discount, shipping_cost, coupon_code, payment_method, shipping_method,
       json_extract(shipping_address, '$.provincia') AS provincia, created_at, paid_at FROM orders`).map((o) => ({ ...o, items: [] }));
   const byId = new Map(orders.map((o) => [o.id, o]));
+  const match = productMatcher();
   for (const i of all(`SELECT oi.order_id, oi.product_id, oi.name, oi.image, oi.qty, oi.unit_price FROM order_items oi JOIN orders o ON o.id = oi.order_id
       WHERE COALESCE(o.paid_at, o.created_at) >= datetime(?, '-1 day')`, since)) {
-    byId.get(i.order_id)?.items.push({ ...i, image: (i.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp'), categories: cats.get(i.product_id) || [] });
+    const m = match(i), pid = i.product_id || m?.id || null;
+    byId.get(i.order_id)?.items.push({ ...i, product_id: pid, name: m?.name || prettyName(i.name), image: (i.image || m?.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp'), categories: cats.get(pid) || [] });
   }
   const carts = all('SELECT created_at, updated_at, status, reminders, subtotal FROM carts');
   res.json(computeStats({ orders, carts, from: r.from, to: r.to }));
@@ -705,18 +718,20 @@ function productData() {
     .map((p) => ({ ...p, image: (p.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp') }));
   const variants = all('SELECT product_id, color, size, price, promo_price, stock FROM variants');
   // Las ventas importadas de Tiendanube no traen el id de la prenda: se cruzan por nombre.
-  // El talle y el color salen de la etiqueta de la variante ("Negro · Talle M" o "Negro · M").
-  const byName = new Map(products.map((p) => [p.name.trim().toLowerCase(), p.id]));
+  // El talle y el color salen de la variante ("Negro · Talle M") o de lo que va entre paréntesis ("(Beige, M)").
+  const match = productMatcher();
   const norm = (x) => String(x || '').trim().toLowerCase();
   const SIZES = new Set(variants.map((v) => norm(v.size)).filter(Boolean)), COLORS = new Set(variants.map((v) => norm(v.color)).filter(Boolean));
   const sales = soldItems().map((s) => {
     let size = '', color = '';
-    for (const part of String(s.variant_label || '').split(/\s*·\s*/).filter(Boolean)) {
+    const paren = (String(s.name || '').match(/\(([^)]*)\)\s*$/) || [])[1] || '';
+    const parts = [...String(s.variant_label || '').split(/\s*·\s*/), ...paren.split(/\s*,\s*/)].filter(Boolean);
+    for (const part of parts) {
       const t = part.replace(/^talle\s*/i, '');
       if (/^talle\s/i.test(part) || (SIZES.has(norm(t)) && !COLORS.has(norm(t)))) size ||= t;
-      else if (!color) color = part;
+      else if (!color && !/^\d+$/.test(t)) color = part;
     }
-    return { ...s, product_id: s.product_id || byName.get(norm(s.name)) || null, size, color };
+    return { ...s, product_id: s.product_id || match(s)?.id || null, size, color };
   });
   return productInsights(products, variants, sales);
 }
