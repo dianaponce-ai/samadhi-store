@@ -6,10 +6,15 @@ if (dbKind !== 'turso') {
   console.log('Sin base Turso: no hay nada que preparar.');
 } else {
   const t0 = Date.now();
-  const { seedDatabase } = await import('../server/lib/seed.js');
-  // Las tablas de cada módulo se crean al importarlo.
-  await import('../server/app.js');
-  await seedDatabase({ log: (what) => console.log(`· ${what} listo (${((Date.now() - t0) / 1000).toFixed(1)} s)`) });
-  console.log(`Base Turso lista en ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+  try {
+    const { seedDatabase } = await import('../server/lib/seed.js');
+    // Las tablas de cada módulo se crean al importarlo.
+    await import('../server/app.js');
+    await seedDatabase({ log: (what) => console.log(`· ${what} listo (${((Date.now() - t0) / 1000).toFixed(1)} s)`) });
+    console.log(`Base Turso lista en ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+  } catch (e) {
+    // Si la base no responde (por ejemplo, Turso bloqueó el plan) se publica igual: la tienda ya tiene sus datos.
+    console.warn('⚠ No se pudo preparar la base al publicar:', e.message);
+  }
 }
 process.exit(0);
