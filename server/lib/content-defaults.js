@@ -8,7 +8,7 @@ export const DEFAULT_FAQ = [
   { q: '¿Cómo sigo mi pedido?', a: 'En el pie de la página tocá **Seguir mi pedido** y escribí tu número de pedido (por ejemplo S-1042) y tu email. Ves en qué estado está y, si ya salió, el recorrido del envío de Andreani.' },
   { q: '¿Puedo retirar en el local?', a: 'Sí. Elegí **Retiro en el local** al finalizar la compra y es sin cargo. Te avisamos por email cuando esté listo para pasar a buscarlo.' },
   { q: '¿Qué medios de pago aceptan?', a: 'Pagás con Mercado Pago: tarjetas de crédito y débito, dinero en cuenta y efectivo en puntos de pago. Hay **3 cuotas sin interés** con tarjetas de crédito. También podés pagar por **transferencia bancaria con 10% OFF**.' },
-  { q: '¿Cómo funciona el pago por transferencia?', a: 'Al confirmar la compra te mostramos los datos de la cuenta y te los mandamos por email. Reservamos las prendas por 48 horas. Cuando recibimos la transferencia te avisamos y preparamos el pedido. Si querés, mandanos el comprobante por WhatsApp para agilizarlo.' },
+  { q: '¿Cómo funciona el pago por transferencia?', a: 'Al confirmar la compra te mostramos los datos de la cuenta y te los mandamos por email. Reservamos las prendas por 48 horas. Cuando recibimos la transferencia te avisamos y preparamos el pedido. Para agilizarlo, subí el comprobante desde la página de tu pedido o mandalo por WhatsApp.' },
   { q: '¿Cómo sé cuál es mi talle?', a: 'Cada prenda indica los talles disponibles. Si tenés dudas, escribinos por WhatsApp al (0221) 5046554 con tus medidas o con un talle que te quede bien de otra marca y te ayudamos a elegir.' },
   { q: '¿Puedo cambiar una prenda?', a: 'Sí, tenés **30 días** desde que la recibís. La prenda tiene que estar sin uso y con sus etiquetas. Podés cambiarla por otro talle, color o prenda, o por un crédito para usar en la tienda. Más detalles en la Política de cambios y devoluciones.' },
   { q: '¿Y si me arrepiento de la compra?', a: 'Tenés **10 días corridos** desde que recibís el pedido para arrepentirte, sin dar explicaciones. Usá el **Botón de arrepentimiento** al pie de la página; te devolvemos el total, incluido el envío.' },
@@ -86,6 +86,7 @@ Samadhi Style · [Razón social] · CUIT [completar] · [Domicilio del local], L
 
 ### Qué datos guardamos
 - **Si comprás:** nombre, email, teléfono, DNI, dirección de entrega, las prendas que elegiste y el estado del pago y del envío.
+- **Si pagás por transferencia y subís el comprobante:** el archivo, con los datos bancarios que muestre. Lo ve sólo el equipo de la tienda, para confirmar tu pago.
 - **Si creás una cuenta:** nombre, email y contraseña, que se guarda cifrada y nadie puede leer. Desde "Mi cuenta" podés sumar tu teléfono y tu DNI, si querés.
 - **Si dejás prendas en la bolsa:** cuando ingresaste a tu cuenta o escribiste tu email para comprar, guardamos esas prendas junto con tu nombre y tu email, aunque no termines la compra.
 - **Si usás el probador virtual:** qué prendas te probaste, cuándo y si después las sumaste a la bolsa. Tu foto no la guardamos.

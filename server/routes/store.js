@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, raw } from 'express';
 import { get } from '../lib/db.js';
 import { config } from '../lib/config.js';
 import { publicCatalog, publicTracking } from '../lib/catalog.js';
@@ -10,6 +10,7 @@ import { saveCart, cartByToken } from '../lib/carts.js';
 import { unsubscribeToken } from '../lib/mail.js';
 import { run } from '../lib/db.js';
 import { escapeHtml } from '../lib/util.js';
+import { saveReceipt, RECEIPT_LIMIT, RECEIPT_EXT } from '../lib/receipts.js';
 import * as content from '../lib/content.js';
 import * as tryon from '../integrations/fashn.js';
 import { notifyOrder, notifyStaff, orderCtx } from '../lib/mail.js';
@@ -73,6 +74,16 @@ store.post('/orders/:token/pay', wrap(async (req, res) => {
   const o = get('SELECT * FROM orders WHERE token = ?', req.params.token);
   if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
   res.json({ payUrl: await orders.newPaymentLink(o) });
+}));
+
+// Comprobante de la transferencia: se sube con el token privado del link y sólo lo ve el equipo en el panel.
+store.post('/orders/:token/receipt', raw({ type: Object.keys(RECEIPT_EXT), limit: RECEIPT_LIMIT }), wrap(async (req, res) => {
+  const o = get('SELECT * FROM orders WHERE token = ?', req.params.token);
+  if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
+  saveReceipt(o, req.body);
+  orders.addEvent(o.id, 'payment', 'La clienta subió un comprobante de transferencia.');
+  await notifyStaff('staff_receipt', orderCtx(o), o.id);
+  res.json(orders.publicOrder(o));
 }));
 
 // Pago simulado: solo existe mientras no haya credenciales de Mercado Pago.

@@ -5,6 +5,7 @@ import * as andreani from '../integrations/andreani.js';
 import * as mp from '../integrations/mercadopago.js';
 import { notifyOrder, notifyStaff, orderCtx } from './mail.js';
 import { markCartsConverted } from './carts.js';
+import { receiptsOf } from './receipts.js';
 
 export const ORDER_STATUS = {
   pending_payment: 'Esperando pago',
@@ -322,12 +323,13 @@ export async function refreshTracking(orderId) {
   return events;
 }
 
-/** Cancela pedidos que quedaron esperando pago más de 72 horas. */
+/** Cancela pedidos que quedaron esperando pago más de 72 horas. Si la clienta subió el comprobante, no: lo revisa el equipo. */
 export function expireStaleOrders() {
   const th = Math.max(1, Number(getSetting('payments').transferHours) || 48);
   const stale = all(`SELECT id, payment_method FROM orders WHERE source = '' AND status='pending_payment' AND (
       (payment_method != 'transferencia' AND created_at < datetime('now','-72 hours')) OR
-      (payment_method = 'transferencia' AND created_at < datetime('now', ?)))`, `-${th} hours`);
+      (payment_method = 'transferencia' AND created_at < datetime('now', ?)
+        AND NOT EXISTS (SELECT 1 FROM payment_receipts r WHERE r.order_id = orders.id)))`, `-${th} hours`);
   for (const o of stale) {
     run(`UPDATE orders SET status='cancelled', updated_at=datetime('now') WHERE id=?`, o.id);
     addEvent(o.id, 'status', `Cancelado automáticamente: no se pagó en ${o.payment_method === 'transferencia' ? th : 72} horas.`);
@@ -338,6 +340,7 @@ export function expireStaleOrders() {
 
 export function publicOrder(o) {
   const items = all('SELECT name, variant_label, image, unit_price, qty FROM order_items WHERE order_id = ?', o.id);
+  const transfer = o.payment_method === 'transferencia' && o.status === 'pending_payment' ? transferInfo() : null;
   return {
     number: o.number, status: o.status, statusLabel: ORDER_STATUS[o.status], paymentStatus: o.payment_status,
     paymentLabel: mp.PAYMENT_STATUS_ES[o.payment_status] || o.payment_status,
@@ -346,7 +349,8 @@ export function publicOrder(o) {
     andreaniNumber: o.andreani_number, trackingUrl: o.andreani_number && !o.andreani_number.startsWith('MOCK') ? andreani.trackingUrl(o.andreani_number) : '',
     trackingStatus: o.tracking_status, createdAt: o.created_at,
     paymentMethod: o.payment_method === 'transferencia' ? 'transferencia' : 'mercadopago',
-    transfer: o.payment_method === 'transferencia' && o.status === 'pending_payment' ? transferInfo() : null,
+    transfer,
+    receipts: transfer ? receiptsOf(o.id).length : 0,
   };
 }
 

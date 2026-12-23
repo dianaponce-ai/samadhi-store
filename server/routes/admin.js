@@ -16,6 +16,7 @@ import { importTiendanube, seedBannersIfEmpty } from '../lib/importer.js';
 import * as lince from '../integrations/dragonfish.js';
 import { computeStats, resolveRange } from '../lib/stats-core.js';
 import { customerTable, customerInsights, productInsights, timeInsights, salesIdeas, SEGMENTS } from '../lib/insights.js';
+import { receiptsOf, readReceipt, RECEIPT_EXT } from '../lib/receipts.js';
 import * as content from '../lib/content.js';
 import * as tryon from '../integrations/fashn.js';
 import * as probador from '../lib/probador.js';
@@ -69,7 +70,8 @@ admin.get('/orders', (req, res) => {
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const total = get(`SELECT COUNT(*) AS n FROM orders ${w}`, ...p).n;
   const rows = all(`SELECT id, number, name, email, total, status, payment_status, shipping_method, andreani_number, created_at,
-                    (SELECT SUM(qty) FROM order_items WHERE order_id = orders.id) AS units FROM orders ${w} ORDER BY id DESC LIMIT 50 OFFSET ?`, ...p, (page - 1) * 50);
+                    (SELECT SUM(qty) FROM order_items WHERE order_id = orders.id) AS units,
+                    (SELECT COUNT(*) FROM payment_receipts WHERE order_id = orders.id) AS receipts FROM orders ${w} ORDER BY id DESC LIMIT 50 OFFSET ?`, ...p, (page - 1) * 50);
   res.json({ rows, total, page, statuses: orders.ORDER_STATUS, methods: orders.SHIPPING_METHOD });
 });
 
@@ -91,6 +93,7 @@ function orderDetail(id) {
     tracking_events: JSON.parse(o.tracking_events || '[]'),
     items: all('SELECT * FROM order_items WHERE order_id = ?', id),
     events: all('SELECT * FROM order_events WHERE order_id = ? ORDER BY id DESC', id),
+    receipts: receiptsOf(id),
     statusLabel: orders.ORDER_STATUS[o.status],
     methodLabel: orders.SHIPPING_METHOD[o.shipping_method],
     paymentLabel: mp.PAYMENT_STATUS_ES[o.payment_status] || o.payment_status,
@@ -99,6 +102,12 @@ function orderDetail(id) {
   };
 }
 admin.get('/orders/:id', (req, res) => res.json(orderDetail(int(req.params.id))));
+admin.get('/orders/:id/receipts/:rid', (req, res) => {
+  const f = readReceipt(int(req.params.id), int(req.params.rid));
+  if (!f) throw new HttpError(404, 'No encontramos ese comprobante.');
+  res.set('Content-Type', f.type).set('Cache-Control', 'private, no-store')
+    .set('Content-Disposition', `inline; filename="comprobante-${int(req.params.rid)}.${RECEIPT_EXT[f.type]}"`).send(f.data);
+});
 admin.post('/orders/:id/status', wrap(async (req, res) => {
   await orders.setStatus(int(req.params.id), req.body?.status, req.admin.email);
   res.json(orderDetail(int(req.params.id)));

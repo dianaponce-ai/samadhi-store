@@ -136,8 +136,8 @@ export const TEMPLATES = {
     subject: (c) => `Datos para transferir · Pedido ${c.order.number}`,
     html: (c) => layout(c, { preheader: `Guardamos tus prendas ${c.transfer.hours} horas.`, title: 'Ya casi es tuyo.', body:
       p(`Hola ${first(c.name)}, reservamos tu pedido <b>${e(c.order.number)}</b>. Solo falta la transferencia.`) + transferBox(c) +
-      p(`Mandanos el comprobante por WhatsApp${c.store.whatsapp ? ` al ${e(c.store.whatsapp)}` : ''} o respondiendo este email. Guardamos tus prendas ${c.transfer.hours} horas.`) +
-      items(c, c.order.items) + button(c.links.order, 'Ver mi pedido') }),
+      p(`Cuando transfieras, subí el comprobante desde tu pedido con el botón de abajo${c.store.whatsapp ? `, o mandalo por WhatsApp al ${e(c.store.whatsapp)}` : ''}. Guardamos tus prendas ${c.transfer.hours} horas.`) +
+      items(c, c.order.items) + button(c.links.order, 'Subir el comprobante') }),
   },
   payment_reminder: {
     label: 'Recordatorio de pago', group: 'recordatorio', to: 'Clienta', when: 'Si el pago con Mercado Pago sigue pendiente después del tiempo configurado.',
@@ -151,7 +151,7 @@ export const TEMPLATES = {
     subject: (c) => `Tu reserva vence pronto · Pedido ${c.order.number}`,
     html: (c) => layout(c, { preheader: 'Todavía no recibimos la transferencia.', title: 'Tu reserva vence pronto.', body:
       p(`Hola ${first(c.name)}, todavía no recibimos la transferencia de tu pedido <b>${e(c.order.number)}</b>. Si no llega, liberamos las prendas para que otra persona pueda llevarlas.`) +
-      transferBox(c) + p('¿Ya transferiste? Mandanos el comprobante y lo damos por pagado.') + button(c.links.order, 'Ver mi pedido') }),
+      transferBox(c) + p('¿Ya transferiste? Subí el comprobante desde tu pedido y lo revisamos.') + button(c.links.order, 'Subir el comprobante') }),
   },
   payment_approved: {
     label: 'Pago acreditado', group: 'pago', to: 'Clienta', when: 'Cuando Mercado Pago aprueba el pago o el equipo marca la transferencia como recibida.',
@@ -272,6 +272,13 @@ export const TEMPLATES = {
     html: (c) => layout(c, { preheader: 'Cuando llegue el comprobante, marcalo como pagado.', title: 'Nueva reserva por transferencia.', body:
       p(`<b>${e(c.order.customerName)}</b> reservó el pedido <b>${e(c.order.number)}</b> por ${money(c.order.total)}. Cuando llegue el comprobante, abrilo en el panel y tocá "Marcar como pagado".`) +
       items(c, c.order.items, { prices: false }) + button(c.links.panel, 'Abrir en el panel') }),
+  },
+  staff_receipt: {
+    label: 'Comprobante recibido', group: 'equipo', to: 'Equipo', when: 'Cuando una clienta sube el comprobante de su transferencia.',
+    subject: (c) => `Comprobante del pedido ${c.order.number} · ${money(c.order.total)}`,
+    html: (c) => layout(c, { preheader: 'Revisalo y marcá el pedido como pagado.', title: 'Llegó un comprobante.', body:
+      p(`<b>${e(c.order.customerName)}</b> subió el comprobante del pedido <b>${e(c.order.number)}</b> por ${money(c.order.total)}. Fijate que el dinero haya entrado en la cuenta y tocá "Marcar como pagado".`) +
+      button(c.links.panel, 'Ver el comprobante') }),
   },
   staff_low_stock: {
     label: 'Stock bajo', group: 'equipo', to: 'Equipo', when: 'Cuando una venta deja una variante con 1 unidad o sin stock.',

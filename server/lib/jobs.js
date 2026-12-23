@@ -40,7 +40,8 @@ export async function runJobs() {
 
   // Reserva por transferencia a punto de vencer.
   const th = Number(getSetting('payments').transferHours) || 48;
-  for (const o of all(`SELECT * FROM orders WHERE source = '' AND status = 'pending_payment' AND payment_method = 'transferencia' AND reminded_at IS NULL AND created_at < datetime('now', ?)`, ago(Math.max(1, th - s.transferReminderHoursBefore)))) {
+  for (const o of all(`SELECT * FROM orders WHERE source = '' AND status = 'pending_payment' AND payment_method = 'transferencia' AND reminded_at IS NULL AND created_at < datetime('now', ?)
+      AND NOT EXISTS (SELECT 1 FROM payment_receipts r WHERE r.order_id = orders.id)`, ago(Math.max(1, th - s.transferReminderHoursBefore)))) {
     run("UPDATE orders SET reminded_at = datetime('now') WHERE id = ?", o.id);
     await notifyOrder('transfer_reminder', o, { transfer: transferInfo() });
     done.transfer++;

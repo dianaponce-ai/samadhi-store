@@ -849,7 +849,7 @@ function renderAccount() {
           <div class="tot"><span>${esc(o.shippingLabel)}</span><span class="money">${o.shippingCost ? fmt(o.shippingCost) : 'Sin cargo'}</span></div>
           ${o.discount ? `<div class="tot save"><span>Descuentos</span><span class="money">− ${fmt(o.discount)}</span></div>` : ''}
           ${o.andreaniNumber ? `<p class="note">Envío Andreani ${esc(o.andreaniNumber)}${o.trackingStatus ? ' · ' + esc(o.trackingStatus) : ''}</p>` : ''}<button class="btn sm" type="button" data-track-order="${esc(o.number)}">Seguir mi pedido</button>
-          ${o.transfer ? `<p class="note">Falta la transferencia de ${fmt(o.total)}${o.transfer.alias ? ` al alias ${esc(o.transfer.alias)}` : ''}.</p>` : ''}
+          ${o.transfer ? `<p class="note">${o.receipts ? 'Recibimos tu comprobante. Lo estamos revisando.' : `Falta la transferencia de ${fmt(o.total)}${o.transfer.alias ? ` al alias ${esc(o.transfer.alias)}` : ''}.`}</p>${o.token ? `<a class="btn sm" href="/pedido?t=${encodeURIComponent(o.token)}">${o.receipts ? 'Ver mi pedido' : 'Ver datos y subir comprobante'}</a>` : ''}` : ''}
         </div>` : ''}
       </div>`).join('');
   } else {
@@ -1181,7 +1181,7 @@ function renderTrack() {
       : o.shippingMethod === 'andreani_sucursal' ? (o.branch || 'Sucursal Andreani') : [o.address.calle, o.address.numero, o.address.localidad].filter(Boolean).join(' ');
     body = `<div class="track-res">
       <div class="track-top"><div><div class="caps">Pedido</div><div class="track-num">${esc(o.number)}</div></div><span class="st st-${esc(o.status)}">${esc(o.statusLabel)}</span></div>
-      ${o.transfer ? `<div class="alert">Falta la transferencia de <b>${fmt(o.total)}</b>${o.transfer.alias ? ` al alias <b>${esc(o.transfer.alias)}</b>` : ''}. Te mandamos los datos por email.</div>` : ''}
+      ${o.transfer && o.receipts ? '<div class="note">Recibimos tu comprobante. Lo revisamos y te avisamos por email.</div>' : o.transfer ? `<div class="alert">Falta la transferencia de <b>${fmt(o.total)}</b>${o.transfer.alias ? ` al alias <b>${esc(o.transfer.alias)}</b>` : ''}. Te mandamos los datos por email.</div>` : ''}
       ${tl}
       <div class="track-box"><div class="caps">${esc(o.shippingLabel)}</div><div>${esc(addr)}</div>
         ${o.andreaniNumber ? `<div class="note">Envío Andreani ${esc(o.andreaniNumber)}</div>` : ''}

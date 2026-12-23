@@ -24,6 +24,12 @@
   .it-row { display: grid; grid-template-columns: 56px 1fr auto; gap: 14px; align-items: center; }
   .it-row .th { aspect-ratio: 3/4; background: var(--arena); overflow: hidden; }
   .it-row img { width: 100%; height: 100%; object-fit: cover; }
+  .receipt { border-top: 1px solid var(--linea); padding-top: 16px; display: grid; gap: 10px; }
+  .receipt input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .receipt input:focus-visible + .btn { outline: 2px solid var(--tinta); outline-offset: 3px; }
+  .receipt .btn { cursor: pointer; }
+  .receipt .btn.busy { opacity: .5; pointer-events: none; }
+  .receipt .done { font-family: var(--serif); font-size: 20px; }
   .lookup { display: flex; gap: 10px; align-items: flex-end; }
   .lookup .fl { flex: 1; }
 </style>
@@ -71,7 +77,7 @@ function render(o) {
   const steps = o.shippingMethod === 'retiro' ? ['Pagado', 'En preparación', 'Listo para retirar', 'Entregado'] : ['Pagado', 'En preparación', 'Despachado', 'Entregado'];
   const failed = ['rejected', 'cancelled'].includes(o.paymentStatus) && o.status === 'pending_payment';
   const lead = {
-    pending_payment: o.transfer ? 'Tu pedido está reservado. Solo falta la transferencia.' : failed ? 'El pago no se pudo completar. Podés intentarlo de nuevo.' : 'Estamos esperando la confirmación de Mercado Pago.',
+    pending_payment: o.transfer ? (o.receipts ? 'Recibimos tu comprobante. Lo revisamos y te avisamos por mail.' : 'Tu pedido está reservado. Solo falta la transferencia.') : failed ? 'El pago no se pudo completar. Podés intentarlo de nuevo.' : 'Estamos esperando la confirmación de Mercado Pago.',
     paid: 'Gracias por ser parte de esta historia. Ya estamos preparando tu pedido.',
     preparing: 'Estamos preparando tu pedido con mucho cuidado.',
     ready_pickup: 'Tu pedido está listo para retirar.',
@@ -85,9 +91,14 @@ function render(o) {
     ${o.status !== 'cancelled' && o.status !== 'refunded' ? `<div class="steps">${steps.map((s, i) => `<div class="${idx >= i + 1 ? 'on' : ''}">${s}</div>`).join('')}</div>` : ''}
     ${o.transfer ? `<div class="box"><div class="caps">Datos para transferir</div>
       <div style="font-family:var(--serif);font-size:26px" class="money">${fmt(o.total)}</div>
-      <p class="note" style="margin:0">Ya tiene el ${o.transfer.discount}% OFF. Guardamos tus prendas ${o.transfer.hours} horas.</p>
+      <p class="note" style="margin:0">Ya tiene el ${o.transfer.discount}% OFF.${o.receipts ? '' : ` Guardamos tus prendas ${o.transfer.hours} horas.`}</p>
       ${[['Titular', o.transfer.holder], ['Banco', o.transfer.bank], ['CBU', o.transfer.cbu], ['Alias', o.transfer.alias]].filter((r) => r[1]).map(([k, v]) => `<div class="tot"><span>${k}</span><span class="money"><b style="font-weight:500">${esc(v)}</b> <button class="link-btn" data-copy="${esc(v)}">Copiar</button></span></div>`).join('') || '<p class="note">En breve te escribimos con los datos bancarios.</p>'}
-      ${o.transfer.whatsapp ? `<p class="note" style="margin:0">Mandanos el comprobante por WhatsApp al ${esc(o.transfer.whatsapp)} o respondiendo el mail que te enviamos.</p>` : ''}</div>`
+      <div class="receipt">
+        ${o.receipts ? '<div class="done" role="status">Comprobante recibido ✓</div>' : '<div class="caps">¿Ya transferiste?</div>'}
+        <label><input type="file" id="receipt" accept="image/*,application/pdf"><span class="btn ${o.receipts ? '' : 'solid'} wide" id="receiptBtn">${o.receipts ? 'Subir otro archivo' : 'Subir comprobante'}</span></label>
+        <div id="receiptErr" role="alert"></div>
+        <p class="note" style="margin:0">Una foto, captura o PDF. Lo ve sólo nuestro equipo.${o.transfer.whatsapp ? ` También podés mandarlo por WhatsApp al ${esc(o.transfer.whatsapp)}.` : ''}</p>
+      </div></div>`
     : o.status === 'pending_payment' ? `<div class="box" style="text-align:center"><p class="note">Pago: ${esc(o.paymentLabel)}</p><button class="btn solid" id="retry">Pagar con Mercado Pago</button></div>` : ''}
     ${o.andreaniNumber ? `<div class="box"><div class="caps">Envío Andreani</div><div class="money" style="font-size:18px">${esc(o.andreaniNumber)}</div>${o.trackingStatus ? `<p class="note">Último estado: ${esc(o.trackingStatus)}</p>` : ''}${o.trackingUrl ? `<a class="btn" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">Seguir mi envío</a>` : ''}</div>` : ''}
     <div class="box">
@@ -99,12 +110,48 @@ function render(o) {
     </div>
     <p class="note" style="text-align:center;margin-top:24px">Te escribimos a ${esc(o.email)} con cada novedad.</p>`;
   document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => { try { await navigator.clipboard.writeText(btn.dataset.copy); btn.textContent = 'Copiado'; } catch { btn.textContent = btn.dataset.copy; } }));
+  $('#receipt')?.addEventListener('change', (e) => { const f = e.target.files[0]; if (f) sendReceipt(f); });
   $('#retry')?.addEventListener('click', async (e) => {
     e.target.disabled = true; e.target.textContent = 'Preparando el pago…';
     const r = await fetch(`/api/orders/${encodeURIComponent(token)}/pay`, { method: 'POST' });
     const d = await r.json();
     if (r.ok) location.href = d.payUrl; else { e.target.disabled = false; e.target.textContent = 'Pagar con Mercado Pago'; alertBox(d.error); }
   });
+}
+// Las fotos se achican antes de subirlas (las del celular pesan más que lo que acepta el servidor).
+async function prepareReceipt(file) {
+  const MAX = 4 * 1024 * 1024;
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    if (file.size > MAX) throw new Error('El PDF pesa más de 4 MB. Probá con una captura de pantalla.');
+    return new Blob([file], { type: 'application/pdf' });
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url;
+    await img.decode();
+    const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    const out = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88));
+    if (!out || out.size > MAX) throw new Error();
+    return out;
+  } catch { throw new Error('No pudimos abrir esa imagen. Probá con una captura de pantalla o un PDF.'); }
+  finally { URL.revokeObjectURL(url); }
+}
+async function sendReceipt(file) {
+  const btn = $('#receiptBtn'), label = btn.textContent, input = $('#receipt');
+  btn.classList.add('busy'); btn.textContent = 'Subiendo…'; input.disabled = true; $('#receiptErr').innerHTML = '';
+  try {
+    const body = await prepareReceipt(file);
+    const r = await fetch(`/api/orders/${encodeURIComponent(token)}/receipt`, { method: 'POST', headers: { 'Content-Type': body.type }, body });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'No pudimos subir el comprobante. Probá de nuevo.');
+    render(d);
+  } catch (e) {
+    btn.classList.remove('busy'); btn.textContent = label; input.disabled = false; input.value = '';
+    $('#receiptErr').innerHTML = `<div class="alert">${esc(e instanceof TypeError ? 'Se cortó la conexión. Probá de nuevo.' : e.message)}</div>`;
+  }
 }
 function alertBox(m) { const el = document.createElement('div'); el.className = 'alert'; el.textContent = m; $('#app').prepend(el); }
 load();

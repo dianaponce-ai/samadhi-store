@@ -125,6 +125,7 @@ Recordatorios (revisados cada 10 minutos):
 | Último aviso del carrito | 48 h después de dejar la bolsa |
 | Pago pendiente (Mercado Pago) | 24 h después de crear el pedido |
 | Reserva por transferencia por vencer | 12 h antes de que venza |
+| Comprobante subido por la clienta | al instante, al equipo. Con comprobante, la reserva no se cancela sola |
 | Pedido listo sin retirar | 3 días después |
 
 Los dos emails de carrito traen el botón **Volver a mi bolsa** y el enlace visible: abre la tienda con las mismas prendas en la bolsa. La bolsa se guarda cuando la clienta inició sesión o escribió su email en el checkout. Si compra, si vacía la bolsa o si se da de baja con el link del pie, no le llegan más.

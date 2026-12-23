@@ -130,6 +130,51 @@ test('transferencia: aplica el descuento y muestra los datos', async () => {
   assert.equal(o.paymentMethod, 'transferencia');
 });
 
+test('transferencia: el comprobante se sube con el link del pedido y sólo lo abre el equipo', async () => {
+  const cat = (await json('/api/catalog')).data;
+  const v = cat.products.flatMap((p) => p.variants).find((x) => x.stock > 0);
+  const buy = async (payment) => (await json('/api/checkout', { method: 'POST', body: {
+    items: [{ variant_id: v.id, qty: 1 }], payment, customer: { name: 'Eva Prueba', email: 'eva@prueba.com', phone: '2215046554', dni: '30111224' }, shipping: { method: 'retiro' } } })).data;
+  const send = async (token, body, type = 'image/png') => { const r = await fetch(`${B}/api/orders/${token}/receipt`, { method: 'POST', headers: { 'Content-Type': type }, body }); return { status: r.status, data: await r.json() }; };
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), crypto.randomBytes(500)]);
+  const { token, number } = await buy('transferencia');
+
+  assert.equal((await send('no-existe', png)).status, 404);
+  assert.equal((await send(token, Buffer.from('<script>alert(1)</script>'))).status, 400); // dice PNG pero no lo es
+  assert.equal((await send(token, Buffer.alloc(5 * 1024 * 1024))).status, 413);
+  assert.equal((await send((await buy('mercadopago')).token, png)).status, 400);
+  const ok = await send(token, png);
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.receipts, 1);
+
+  const login = await fetch(B + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'test@samadhi.local', password: 'clave-de-prueba-123' }) });
+  const H = { cookie: login.headers.get('set-cookie').split(';')[0], 'x-samadhi-admin': '1' };
+  const row = (await json('/api/admin/orders?q=' + number, { headers: H })).data.rows[0];
+  assert.equal(row.receipts, 1);
+  const detail = (await json('/api/admin/orders/' + row.id, { headers: H })).data;
+  assert.equal(detail.receipts[0].type, 'image/png');
+  const url = `${B}/api/admin/orders/${row.id}/receipts/${detail.receipts[0].id}`;
+  assert.equal((await fetch(url)).status, 401);
+  const file = await fetch(url, { headers: H });
+  assert.match(file.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), png);
+
+  // Con comprobante, la reserva no vence sola ni se le reclama a la clienta; sin comprobante, sí vence.
+  const other = await buy('transferencia');
+  const { DatabaseSync } = await import('node:sqlite');
+  const d = new DatabaseSync(path.join(dir, 'samadhi.db'));
+  d.prepare("UPDATE orders SET created_at = datetime('now','-10 days') WHERE token IN (?, ?)").run(token, other.token);
+  d.close();
+  await json('/api/admin/emails/run', { method: 'POST', headers: H });
+  assert.equal((await json('/api/orders/' + token)).data.status, 'pending_payment');
+  assert.equal((await json('/api/orders/' + other.token)).data.status, 'cancelled');
+  const det = (await json('/api/admin/orders/' + row.id, { headers: H })).data;
+  assert.equal(det.reminded_at, null);
+
+  await json(`/api/admin/orders/${row.id}/status`, { method: 'POST', headers: H, body: { status: 'paid' } });
+  assert.equal((await send(token, png)).status, 409);
+});
+
 test('roles: el gerente no entra a configuración ni a usuarios', async () => {
   await node(['scripts/demo-users.js']);
   const login = async (email, password) => fetch(B + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
