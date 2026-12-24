@@ -1,6 +1,7 @@
 // Envío de los emails automáticos. Las plantillas viven en email-templates.js.
 // Cada envío queda en email_log (también cuando falta SMTP, para poder revisarlo desde el panel).
 import crypto from 'node:crypto';
+import { waitUntil } from '@vercel/functions';
 import { config } from './config.js';
 import { resendSend } from '../integrations/resend.js';
 import { db, all, get, run, getSetting } from './db.js';
@@ -54,8 +55,18 @@ export function storeCtx() {
 export const unsubscribeToken = (email) => crypto.createHmac('sha256', config.sessionSecret).update('baja:' + String(email).toLowerCase()).digest('base64url').slice(0, 24);
 export const unsubscribeLink = (email) => `${config.publicUrl}/api/email/baja?e=${encodeURIComponent(email)}&t=${unsubscribeToken(email)}`;
 
+/** En Vercel la función puede frenarse apenas responde: waitUntil la mantiene viva hasta que el envío termina.
+ * Fuera de Vercel no hace nada. Devuelve la misma promesa, así quien quiera puede esperarla. */
+function keepAlive(promise) {
+  waitUntil(promise.catch(() => {}));
+  return promise;
+}
+
 /** Envía una plantilla. Devuelve el estado que quedó en el historial. */
-export async function sendTemplate(key, to, ctx, { orderId = null, force = false } = {}) {
+export function sendTemplate(key, to, ctx, opts) {
+  return keepAlive(deliver(key, to, ctx, opts));
+}
+async function deliver(key, to, ctx, { orderId = null, force = false } = {}) {
   const tpl = TEMPLATES[key];
   if (!tpl || !to) return 'omitido';
   const settings = emailSettings();
@@ -108,8 +119,10 @@ export function notifyOrder(key, order, extra = {}) {
   return sendTemplate(key, order.email, { ...ctx, ...extra, links: { ...ctx.links, ...(extra.links || {}) } }, { orderId: order.id }).catch((e) => console.error('[mail]', e.message));
 }
 /** Aviso al equipo. */
-export async function notifyStaff(key, ctx, orderId = null) {
-  for (const to of staffRecipients()) await sendTemplate(key, to, ctx, { orderId }).catch(() => {});
+export function notifyStaff(key, ctx, orderId = null) {
+  return keepAlive((async () => {
+    for (const to of staffRecipients()) await sendTemplate(key, to, ctx, { orderId }).catch(() => {});
+  })());
 }
 
 export function recentLog(limit = 80) {
