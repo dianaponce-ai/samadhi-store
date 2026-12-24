@@ -37,6 +37,8 @@ export const mpKeys = {
   get webhookSecret() { return decrypt(getSetting(KEY).webhookSecret) || config.mp.webhookSecret; },
   /** Sin Access Token la tienda usa el pago simulado. */
   get mock() { return !this.accessToken; },
+  /** En la tienda publicada nunca se ofrece el pago simulado: sin Access Token, Mercado Pago no está disponible. */
+  get available() { return process.env.VERCEL_ENV !== 'production' || !this.mock; },
 };
 
 /** Lo que ve el panel: si están cargadas y los últimos 4 caracteres. */

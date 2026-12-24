@@ -89,7 +89,7 @@ store.post('/orders/:token/receipt', raw({ type: Object.keys(RECEIPT_EXT), limit
 
 // Pago simulado: solo existe mientras no haya credenciales de Mercado Pago.
 store.post('/dev/mock-payment', wrap(async (req, res) => {
-  if (!mpKeys.mock) throw new HttpError(404, 'No disponible.');
+  if (!mpKeys.mock || !mpKeys.available) throw new HttpError(404, 'No disponible.');
   const o = get('SELECT * FROM orders WHERE token = ?', String(req.body?.token || ''));
   if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
   const status = req.body?.approve ? 'approved' : 'rejected';

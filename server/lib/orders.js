@@ -6,6 +6,7 @@ import * as mp from '../integrations/mercadopago.js';
 import { notifyOrder, notifyStaff, orderCtx } from './mail.js';
 import { markCartsConverted } from './carts.js';
 import { receiptsOf } from './receipts.js';
+import { mpKeys } from './mp-keys.js';
 
 export const ORDER_STATUS = {
   pending_payment: 'Esperando pago',
@@ -143,6 +144,7 @@ export async function createOrder(body, loggedCustomerId = null) {
   const couponDiscount = discountFor(coupon, subtotal);
   const pay = getSetting('payments');
   const payWith = body.payment === 'transferencia' && pay.transferEnabled ? 'transferencia' : 'mercadopago';
+  if (payWith === 'mercadopago' && !mpKeys.available) throw new HttpError(503, 'El pago con Mercado Pago todavía no está disponible. Elegí transferencia o escribinos por WhatsApp.');
   const transferDiscount = payWith === 'transferencia' ? Math.round(((subtotal - couponDiscount) * (pay.transferDiscount || 0)) / 100) : 0;
   const discount = couponDiscount + transferDiscount;
 
@@ -191,6 +193,7 @@ export async function createOrder(body, loggedCustomerId = null) {
 export async function newPaymentLink(order) {
   if (order.status !== 'pending_payment') throw new HttpError(400, 'Este pedido ya no está esperando pago.');
   if (order.payment_method === 'transferencia') throw new HttpError(400, 'Este pedido se paga por transferencia: usá los datos bancarios de esta página.');
+  if (!mpKeys.available) throw new HttpError(503, 'El pago con Mercado Pago todavía no está disponible. Escribinos por WhatsApp.');
   const items = all('SELECT * FROM order_items WHERE order_id = ?', order.id);
   const pref = await mp.createPreference({ ...order, number: order.number }, items, getSetting('payments'));
   run('UPDATE orders SET mp_preference_id = ? WHERE id = ?', pref.id, order.id);
@@ -227,6 +230,14 @@ export async function applyPayment(payment) {
   const status = payment.status;
   const result = tx(() => {
     const o = get('SELECT * FROM orders WHERE id = ?', order.id);
+    // Un pedido ya cobrado no cambia por otro intento de pago (por ejemplo, un rechazo que avisa tarde).
+    if (o.paid_at && o.payment_id && o.payment_id !== String(payment.id)) {
+      const msg = status === 'approved'
+        ? `Segundo pago aprobado para este pedido (pago ${payment.id}, ${fmtARS(payment.transaction_amount)}). Revisá si hay que devolverlo.`
+        : `Mercado Pago: ${mp.PAYMENT_STATUS_ES[status] || status} (otro intento, pago ${payment.id})`;
+      if (!get('SELECT id FROM order_events WHERE order_id = ? AND message = ?', o.id, msg)) addEvent(o.id, status === 'approved' ? 'alert' : 'payment', msg);
+      return { newlyPaid: false };
+    }
     const wasRejected = o.payment_status === 'rejected' && o.payment_id === String(payment.id);
     run(`UPDATE orders SET payment_status=?, payment_id=?, payment_method=?, updated_at=datetime('now') WHERE id=?`,
       status, String(payment.id), payment.payment_method_id || payment.payment_type_id || '', o.id);
@@ -255,11 +266,12 @@ export async function applyPayment(payment) {
   });
   const fresh = get('SELECT * FROM orders WHERE id = ?', order.id);
   if (result.newlyPaid) {
-    notifyOrder('payment_approved', fresh);
-    notifyStaff('staff_new_order', orderCtx(fresh), fresh.id);
+    // Se esperan: en Vercel, un email que queda de fondo se puede cortar.
+    await notifyOrder('payment_approved', fresh);
+    await notifyStaff('staff_new_order', orderCtx(fresh), fresh.id);
     flushLowStock(fresh.id);
   }
-  if (result.rejected) notifyOrder('payment_rejected', fresh);
+  if (result.rejected) await notifyOrder('payment_rejected', fresh);
   return { ok: true, order: order.number, status };
 }
 
