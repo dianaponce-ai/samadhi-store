@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { all, get, run, tx, getSetting, setSetting, saveFile } from '../lib/db.js';
 import { importTiendanubeSales, importedSummary } from '../lib/import-ventas.js';
 import { config } from '../lib/config.js';
+import { mpKeys, mpKeysStatus, saveMpKeys, clearMpKeys } from '../lib/mp-keys.js';
 import { HttpError, slugify, isEmail } from '../lib/util.js';
 import { invalidateCatalog } from '../lib/catalog.js';
 import { requireAdmin, requireRole, checkPassword, setSession, clearSession, loginLimiter, createAdmin, hashPassword, ROLES } from '../lib/auth.js';
@@ -133,7 +134,7 @@ admin.get('/orders/:id/label', wrap(async (req, res) => {
 admin.post('/orders/:id/refund', onlyAdmin, wrap(async (req, res) => {
   const o = get('SELECT * FROM orders WHERE id = ?', int(req.params.id));
   if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
-  if (!o.payment_id || o.payment_id.startsWith('SIM') || config.mp.mock) {
+  if (!o.payment_id || o.payment_id.startsWith('SIM') || mpKeys.mock) {
     await orders.setStatus(o.id, 'refunded', req.admin.email);
   } else {
     const amount = int(req.body?.amount);
@@ -145,7 +146,7 @@ admin.post('/orders/:id/refund', onlyAdmin, wrap(async (req, res) => {
 }));
 admin.post('/orders/:id/sync-payment', wrap(async (req, res) => {
   const o = get('SELECT * FROM orders WHERE id = ?', int(req.params.id));
-  if (!o?.payment_id || config.mp.mock) throw new HttpError(400, 'Este pedido no tiene un pago de Mercado Pago para consultar.');
+  if (!o?.payment_id || mpKeys.mock) throw new HttpError(400, 'Este pedido no tiene un pago de Mercado Pago para consultar.');
   await orders.syncPaymentById(o.payment_id);
   res.json(orderDetail(o.id));
 }));
@@ -397,8 +398,9 @@ admin.get('/settings', onlyAdmin, (req, res) => {
     integrations: {
       publicUrl: config.publicUrl,
       webhookUrl: `${config.publicUrl}/api/webhooks/mercadopago`,
-      mercadopago: config.mp.mock ? 'prueba' : 'conectado',
-      webhookSecret: !!config.mp.webhookSecret,
+      mercadopago: mpKeys.mock ? 'prueba' : 'conectado',
+      webhookSecret: !!mpKeys.webhookSecret,
+      mpKeys: mpKeysStatus(),
       andreani: config.andreani.mock ? 'prueba' : 'conectado',
       andreaniContratos: { domicilio: !!config.andreani.contratoDomicilio, sucursal: !!config.andreani.contratoSucursal },
       email: config.mail.smtpUrl ? 'conectado' : 'sin configurar',
@@ -412,6 +414,16 @@ admin.put('/settings', onlyAdmin, (req, res) => {
   invalidateCatalog();
   res.json({ ok: true });
 });
+admin.put('/integrations/mercadopago', onlyAdmin, wrap(async (req, res) => {
+  const accessToken = String(req.body?.accessToken || '').trim(), webhookSecret = String(req.body?.webhookSecret || '').trim();
+  if (!accessToken && !webhookSecret) throw new HttpError(422, 'Pegá el Access Token o la clave secreta.');
+  if (accessToken && !/^(APP_USR|TEST)-[\w-]{20,}$/.test(accessToken)) throw new HttpError(422, 'Ese no parece un Access Token: empieza con APP_USR- y es largo. No es la Public Key ni el Client Secret.');
+  if (webhookSecret && (/^(APP_USR|TEST)-/.test(webhookSecret) || !/^\S{16,200}$/.test(webhookSecret))) throw new HttpError(422, 'Esa no parece la clave secreta: está en Tus integraciones → Webhooks, después de guardar la dirección.');
+  const { account } = accessToken ? await mp.checkAccessToken(accessToken) : {};
+  saveMpKeys({ accessToken, webhookSecret, account }, req.admin.email);
+  res.json(mpKeysStatus());
+}));
+admin.delete('/integrations/mercadopago', onlyAdmin, (req, res) => { clearMpKeys(); res.json(mpKeysStatus()); });
 admin.post('/integrations/andreani/test', onlyAdmin, wrap(async (req, res) => {
   const cp = String(req.body?.cp || '1425');
   const r = await andreani.quote({ cp, kind: 'domicilio', items: [{ qty: 1, unit_price: 50000, weight_kg: 0.5, height_cm: 5, width_cm: 30, depth_cm: 30 }] });

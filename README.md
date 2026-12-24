@@ -65,9 +65,9 @@ npm run demo-users
 
 ## Conectar Mercado Pago
 
-1. Entrá a [Tus integraciones](https://www.mercadopago.com.ar/developers/panel/app), creá una aplicación de **Checkout Pro** y copiá el **Access Token de producción** en `MP_ACCESS_TOKEN`.
-2. En la misma aplicación, en **Webhooks**, pegá la dirección que te muestra el panel en *Configuración → Integraciones* (es `https://tu-dominio/api/webhooks/mercadopago`), elegí el evento **Pagos** y copiá la **clave secreta** en `MP_WEBHOOK_SECRET`.
-3. Reiniciá la tienda. En *Configuración* tiene que decir "conectado".
+1. Entrá a [Tus integraciones](https://www.mercadopago.com.ar/developers/panel/app), creá una aplicación de **Checkout Pro** y copiá el **Access Token de producción**.
+2. En la misma aplicación, en **Webhooks**, pegá la dirección que te muestra el panel en *Configuración → Pagos* (es `https://tu-dominio/api/webhooks/mercadopago`), elegí el evento **Pagos** y copiá la **clave secreta**.
+3. Pegá las dos en *Configuración → Pagos* y guardá: tiene que decir "conectado" y el nombre de tu cuenta. Se guardan cifradas en la base (con `SESSION_SECRET` o la dirección de la base; si cambian las dos, hay que cargarlas de nuevo). También se pueden poner en `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`; las del panel tienen prioridad.
 
 ## Conectar Andreani
 

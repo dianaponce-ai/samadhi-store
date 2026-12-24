@@ -1,6 +1,7 @@
 import { Router, raw } from 'express';
 import { get } from '../lib/db.js';
 import { config } from '../lib/config.js';
+import { mpKeys } from '../lib/mp-keys.js';
 import { publicCatalog, publicTracking } from '../lib/catalog.js';
 import { HttpError, digits } from '../lib/util.js';
 import * as orders from '../lib/orders.js';
@@ -61,7 +62,7 @@ store.get('/orders/:token', wrap(async (req, res) => {
   if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
   // Al volver de Mercado Pago llega payment_id: lo confirmamos directo con MP por si el aviso todavía no llegó.
   const pid = req.query.payment_id || req.query.collection_id;
-  if (pid && /^\d+$/.test(String(pid)) && !config.mp.mock && o.status === 'pending_payment') {
+  if (pid && /^\d+$/.test(String(pid)) && !mpKeys.mock && o.status === 'pending_payment') {
     try {
       await orders.syncPaymentById(String(pid));
       o = get('SELECT * FROM orders WHERE id = ?', o.id);
@@ -88,7 +89,7 @@ store.post('/orders/:token/receipt', raw({ type: Object.keys(RECEIPT_EXT), limit
 
 // Pago simulado: solo existe mientras no haya credenciales de Mercado Pago.
 store.post('/dev/mock-payment', wrap(async (req, res) => {
-  if (!config.mp.mock) throw new HttpError(404, 'No disponible.');
+  if (!mpKeys.mock) throw new HttpError(404, 'No disponible.');
   const o = get('SELECT * FROM orders WHERE token = ?', String(req.body?.token || ''));
   if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
   const status = req.body?.approve ? 'approved' : 'rejected';

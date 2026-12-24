@@ -11,7 +11,8 @@ const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
 
 export const config = {
   port: Number(env('PORT', '3000')),
-  publicUrl: env('PUBLIC_URL', 'http://localhost:3000').replace(/\/$/, ''),
+  // En Vercel, si falta PUBLIC_URL, la dirección de Vercel: funciona siempre, también mientras el dominio propio se está cambiando.
+  publicUrl: (env('PUBLIC_URL') || (process.env.VERCEL ? 'https://samadhi-store.vercel.app' : 'http://localhost:3000')).replace(/\/$/, ''),
   production: env('NODE_ENV') === 'production',
   // En Vercel sólo se puede escribir en /tmp (sin Turso, los datos se pierden al reiniciar: sirve para vistas previas).
   dataDir: env('DATA_DIR', process.env.VERCEL ? '/tmp/samadhi-data' : path.join(ROOT, 'data')),
@@ -19,6 +20,7 @@ export const config = {
   adminEmail: env('ADMIN_EMAIL'),
   adminPassword: env('ADMIN_PASSWORD'),
   mp: {
+    // Valores del servidor. Los del panel tienen prioridad: usar siempre mpKeys (lib/mp-keys.js).
     accessToken: env('MP_ACCESS_TOKEN'),
     webhookSecret: env('MP_WEBHOOK_SECRET'),
   },
@@ -60,7 +62,6 @@ export const config = {
   },
 };
 
-config.mp.mock = !config.mp.accessToken;
 config.lince.mode = config.lince.url && config.lince.token ? 'directo' : config.lince.syncSecret ? 'agente' : 'prueba';
 config.andreani.mock = !(config.andreani.user && config.andreani.password && config.andreani.cliente);
 

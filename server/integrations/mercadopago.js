@@ -2,6 +2,8 @@
 // Docs: https://www.mercadopago.com.ar/developers/es/docs/checkout-pro
 import crypto from 'node:crypto';
 import { config } from '../lib/config.js';
+import { mpKeys } from '../lib/mp-keys.js';
+import { HttpError } from '../lib/util.js';
 
 const API = 'https://api.mercadopago.com';
 
@@ -9,7 +11,7 @@ async function mp(method, path, body, idempotencyKey) {
   const res = await fetch(API + path, {
     method,
     headers: {
-      Authorization: `Bearer ${config.mp.accessToken}`,
+      Authorization: `Bearer ${mpKeys.accessToken}`,
       'Content-Type': 'application/json',
       ...(idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : {}),
     },
@@ -32,7 +34,7 @@ async function mp(method, path, body, idempotencyKey) {
  */
 export async function createPreference(order, items, payments = {}) {
   const back = `${config.publicUrl}/pedido.html?t=${encodeURIComponent(order.token)}`;
-  if (config.mp.mock) {
+  if (mpKeys.mock) {
     return { id: `mock-${order.number}`, init_point: `${config.publicUrl}/pago-simulado.html?t=${encodeURIComponent(order.token)}`, mock: true };
   }
   // Mercado Pago no acepta ítems con precio negativo: si hay descuento, se envía el pedido como un solo ítem.
@@ -74,6 +76,20 @@ export async function createPreference(order, items, payments = {}) {
   return { id: pref.id, init_point: pref.init_point };
 }
 
+/** Pregunta a Mercado Pago de quién es un Access Token, antes de guardarlo. */
+export async function checkAccessToken(token) {
+  let res, data;
+  try {
+    res = await fetch(`${API}/users/me`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+    data = await res.json();
+  } catch { throw new HttpError(502, 'No pudimos comprobar el Access Token con Mercado Pago. No se guardó: probá de nuevo en un momento.'); }
+  if ([400, 401, 403].includes(res.status)) throw new HttpError(422, 'Mercado Pago no reconoce ese Access Token. Copialo de nuevo desde Tus integraciones → Credenciales → Producción.');
+  if (!res.ok || !data?.id) throw new HttpError(502, 'No pudimos comprobar el Access Token con Mercado Pago. No se guardó: probá de nuevo en un momento.');
+  if (data.tags?.includes('test_user') || token.startsWith('TEST-')) throw new HttpError(422, 'Ese Access Token es de prueba y no cobra de verdad. Copiá el de Producción.');
+  if (data.site_id && data.site_id !== 'MLA') throw new HttpError(422, 'Ese Access Token es de una cuenta de Mercado Pago de otro país.');
+  return { account: String(data.nickname || data.email || data.id) };
+}
+
 export async function getPayment(id) {
   return mp('GET', `/v1/payments/${encodeURIComponent(id)}`);
 }
@@ -87,7 +103,7 @@ export async function refundPayment(id, amount) {
  * Manifest: "id:{data.id};request-id:{x-request-id};ts:{ts};" (se omiten los pares que faltan),
  * HMAC-SHA256 con la clave secreta del webhook. El data.id alfanumérico va en minúsculas.
  */
-export function verifySignature({ signature, requestId, dataId, secret = config.mp.webhookSecret, toleranceSec = 600 }) {
+export function verifySignature({ signature, requestId, dataId, secret = mpKeys.webhookSecret, toleranceSec = 600 }) {
   if (!secret) return { ok: true, skipped: true };
   if (!signature) return { ok: false, reason: 'falta x-signature' };
   const parts = Object.fromEntries(String(signature).split(',').map((p) => p.split('=').map((s) => s.trim())).filter((p) => p.length === 2).map(([k, v]) => [k.toLowerCase(), v]));

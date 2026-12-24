@@ -678,8 +678,9 @@ function adminRoute(method, path, q, b, raw) {
   if (path === '/settings') {
     onlyAdmin();
     if (method === 'PUT') { for (const k of ['store', 'shipping', 'checkout', 'payments']) if (b[k]) S.settings[k] = { ...S.settings[k], ...b[k] }; return { ok: true }; }
-    return { ...structuredClone(S.settings), integrations: { publicUrl: 'https://www.samadhistyle.com.ar', webhookUrl: 'https://www.samadhistyle.com.ar/api/webhooks/mercadopago', mercadopago: 'prueba', webhookSecret: false, andreani: 'prueba', andreaniContratos: { domicilio: false, sucursal: false }, email: 'sin configurar', sessionSecret: true } };
+    return { ...structuredClone(S.settings), integrations: { publicUrl: 'https://www.samadhistyle.com.ar', webhookUrl: 'https://www.samadhistyle.com.ar/api/webhooks/mercadopago', mercadopago: 'prueba', webhookSecret: false, mpKeys: { accessToken: { set: false }, webhookSecret: { set: false } }, andreani: 'prueba', andreaniContratos: { domicilio: false, sucursal: false }, email: 'sin configurar', sessionSecret: true } };
   }
+  if (path === '/integrations/mercadopago') { onlyAdmin(); fail(400, 'En la vista previa no se guardan claves.'); }
   if (path === '/integrations/andreani/test') { onlyAdmin(); return { ok: true, ...shippingOptions(digits(b.cp), [], 0, null).options[0], mock: true }; }
   if (path === '/webhooks') { onlyAdmin(); return S.webhooks.slice(0, 60); }
   if (path === '/import') { onlyAdmin(); fail(400, 'En la vista previa no se importan archivos. En la tienda publicada, este paso actualiza el catálogo desde el CSV de Tiendanube.'); }

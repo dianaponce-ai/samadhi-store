@@ -617,6 +617,8 @@ async function viewSettings(part = 'tienda') {
   const s = await api('/settings');
   const I = s.integrations, st = s.store, sh = s.shipping, ck = s.checkout, pm = s.payments;
   const stat = (v, okWord = 'conectado') => (v === okWord || v === true ? `<span class="pill s-delivered">${v === true ? 'listo' : v}</span>` : `<span class="pill s-pending_payment">${v === false ? 'falta' : v}</span>`);
+  const K = I.mpKeys;
+  const keyField = (id, label, k, help) => `<label class="fl"><span>${label}</span><input type="password" id="${id}" autocomplete="new-password" spellcheck="false" placeholder="${k.set ? `Cargada · termina en ${esc(k.last4)}` : 'Pegala acá'}"><span class="help">${k.unreadable ? 'La clave guardada ya no se puede leer: pegala de nuevo. ' : ''}${help}</span></label>`;
   $('#view').innerHTML = `
     <div class="page-head"><div><h1>${{ tienda: 'Datos de la tienda', envios: 'Envíos', pagos: 'Pagos' }[part]}</h1><div class="sub">${{ tienda: 'Nombre, contacto, checkout y estado técnico.', envios: 'Formas de entrega, Andreani y origen de los envíos.', pagos: 'Mercado Pago, transferencia y avisos de pago.' }[part]}</div></div><div class="actions"><button class="btn primary" id="saveSet">Guardar cambios</button></div></div>
     <div class="grid g2" id="setGrid">
@@ -629,9 +631,14 @@ async function viewSettings(part = 'tienda') {
         <label class="fl"><span>Web del spa (botón "Spa")</span><input data-s="store.spaUrl" type="url" value="${esc(st.spaUrl || '')}" placeholder="https://www.casasamadhi.online/"><span class="help">Casa Samadhi · Café &amp; Spa. Vacío = sin botón.</span></label>
       </div>
       <div class="card form" data-part="pagos"><h2>Mercado Pago</h2>
-        <dl class="kv"><dt>Cobros</dt><dd>${stat(I.mercadopago)}${I.mercadopago === 'prueba' ? '<div class="small muted">Completá MP_ACCESS_TOKEN en las variables del servidor para cobrar de verdad.</div>' : ''}</dd>
+        <dl class="kv"><dt>Cobros</dt><dd>${stat(I.mercadopago)}${I.mercadopago === 'prueba' ? '<div class="small muted">Pegá abajo el Access Token de producción para cobrar de verdad.</div>' : K.account ? `<div class="small muted">Los cobros entran en la cuenta <b>${esc(K.account)}</b>.</div>` : ''}</dd>
           <dt>Aviso de pagos</dt><dd>${stat(I.webhookSecret)}<div class="small muted">En Mercado Pago → Tus integraciones → Webhooks, pegá esta dirección y elegí el evento “Pagos”:</div>
             <div class="copyrow" style="margin-top:6px"><input readonly value="${esc(I.webhookUrl)}" id="wh"><button class="btn sm" id="copyWh">Copiar</button></div></dd></dl>
+        ${keyField('mpToken', 'Access Token', K.accessToken, 'En Mercado Pago → Tus integraciones → tu aplicación → Credenciales → Producción.')}
+        ${keyField('mpSecret', 'Clave secreta del aviso de pagos', K.webhookSecret, 'Aparece en Webhooks después de guardar la dirección de arriba.')}
+        <p class="small muted" style="margin:0">Se guardan cifradas y no se vuelven a mostrar. Para cambiar una, pegá la nueva y tocá Guardar cambios.${K.savedAt ? ` Último cambio: ${date(K.savedAt)} (${esc(K.savedBy)}).` : ''}</p>
+        ${[K.accessToken, K.webhookSecret].some((k) => k.from === 'panel' || k.unreadable) ? '<div><button class="btn sm" id="clearMp">Quitar las claves</button></div>' : ''}
+        <div class="notice" id="mpErr" hidden></div>
       </div>
       <div class="card form" data-part="envios"><h2>Andreani</h2>
         <dl class="kv"><dt>Conexión</dt><dd>${stat(I.andreani)}${I.andreani === 'prueba' ? '<div class="small muted">Completá las credenciales ANDREANI_* en las variables del servidor. Mientras tanto se cotiza con una tabla de prueba.</div>' : `<div class="small muted">Contrato domicilio: ${I.andreaniContratos.domicilio ? 'sí' : 'falta'} · sucursal: ${I.andreaniContratos.sucursal ? 'sí' : 'falta'}</div>`}
@@ -676,6 +683,10 @@ async function viewSettings(part = 'tienda') {
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
   on('#copyWh', async () => { try { await navigator.clipboard.writeText($('#wh').value); toast('Dirección copiada'); } catch { $('#wh').select(); } });
   on('#testAnd', async (e) => { e.target.disabled = true; try { const r = await api('/integrations/andreani/test', { method: 'POST', body: { cp: $('#tcp').value } }); $('#testRes').textContent = `Domicilio: ${fmt(r.cost)}${r.mock ? ' (tabla de prueba)' : ''}`; } catch (err) { $('#testRes').textContent = err.message; } e.target.disabled = false; });
+  on('#clearMp', async () => {
+    if (!confirm('¿Quitar las claves de Mercado Pago? La tienda deja de cobrar hasta que cargues otras.')) return;
+    try { await api('/integrations/mercadopago', { method: 'DELETE' }); toast('Claves quitadas'); viewSettings(part); } catch (err) { toast(err.message, true); }
+  });
   $('#saveSet').onclick = async (e) => {
     const out = {};
     $$('[data-s]').forEach((inp) => {
@@ -689,7 +700,16 @@ async function viewSettings(part = 'tienda') {
       out.shipping.sender = { ...sh.sender, ...out.shipping.sender };
     }
     e.target.disabled = true;
-    try { await api('/settings', { method: 'PUT', body: out }); toast('Configuración guardada'); } catch (err) { toast(err.message, true); }
+    try { await api('/settings', { method: 'PUT', body: out });
+      const keys = { accessToken: $('#mpToken')?.value.trim(), webhookSecret: $('#mpSecret')?.value.trim() };
+      if (keys.accessToken || keys.webhookSecret) {
+        $('#mpErr').hidden = true;
+        try { await api('/integrations/mercadopago', { method: 'PUT', body: keys }); } catch (err) { $('#mpErr').textContent = err.message; $('#mpErr').hidden = false; throw err; }
+        toast('Claves de Mercado Pago guardadas');
+        return viewSettings(part);
+      }
+      toast('Configuración guardada');
+    } catch (err) { toast(err.message, true); }
     e.target.disabled = false;
   };
   if ($('#whlog')) api('/webhooks').then((rows) => { $('#whlog').innerHTML = rows.length ? `<table>${rows.slice(0, 12).map((r) => `<tr><td>${date(r.at)}</td><td>${esc(r.result)}</td></tr>`).join('')}</table>` : 'Todavía no llegó ningún aviso.'; }).catch(() => {});

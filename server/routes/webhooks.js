@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { run } from '../lib/db.js';
-import { config } from '../lib/config.js';
+import { mpKeys } from '../lib/mp-keys.js';
 import * as mp from '../integrations/mercadopago.js';
 import { syncPaymentById } from '../lib/orders.js';
 
@@ -19,7 +19,7 @@ webhooks.post('/mercadopago', async (req, res) => {
     return res.status(401).json({ error: check.reason });
   }
   res.status(200).json({ received: true });
-  if (type !== 'payment' || !dataId || config.mp.mock) return log(`ignorado (${type || 'sin tipo'})`);
+  if (type !== 'payment' || !dataId || mpKeys.mock) return log(`ignorado (${type || 'sin tipo'})`);
   try {
     const r = await syncPaymentById(dataId);
     log(r.ok ? `pedido ${r.order}: ${r.status}` : `sin pedido: ${r.reason}`);
