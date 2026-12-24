@@ -67,7 +67,7 @@ export function importTiendanubeSales({ customers = [], orders = [] } = {}) {
   for (const c of customers) {
     const email = lower(c.email);
     if (!email.includes('@')) { stats.skipped++; continue; }
-    upsertCustomer({ email, name: clean(c.name), phone: clean(c.phone, 40), dni: clean(c.identification, 20), created_at: firstOrder.get(email) });
+    upsertCustomer({ email, name: clean(c.name), phone: clean(c.phone, 40), dni: clean(c.identification, 20), created_at: firstOrder.get(email) || (c.created_at ? sqlDate(c.created_at) : null) });
     // ¿Aceptó recibir promociones? Sin el dato queda como estaba (vacío: no se sabe).
     const accepts = c.accepts_marketing ?? c.acceptsMarketing;
     if (typeof accepts === 'boolean') { W.push(['UPDATE customers SET marketing_consent = ? WHERE email = ?', accepts ? 1 : 0, email]); stats.consent++; }

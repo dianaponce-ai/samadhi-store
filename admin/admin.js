@@ -558,6 +558,36 @@ async function viewBanners(editId = null) {
 }
 
 // ── Importar ─────────────────────────────────────────────
+/** Lee el CSV de clientas que exporta Tiendanube (separado por ";", a veces en Latin-1) y lo pasa al formato del importador. */
+function tnCustomersCsv(buf) {
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1252').decode(buf); }
+  text = text.replace(/^\uFEFF/, '');
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ';') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const norm = (h) => h.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const head = (rows.shift() || []).map(norm);
+  const col = (...names) => head.findIndex((h) => names.includes(h));
+  const ix = { name: col('nombre y apellido', 'nombre'), email: col('e-mail', 'email'), phone: col('telefono'), date: col('fecha'), mkt: col('marketing') };
+  if (ix.email < 0) throw new Error('Ese archivo no parece la lista de clientas de Tiendanube (no tiene la columna E-mail).');
+  const isoDate = (s) => { const m = String(s || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}T12:00:00Z` : undefined; };
+  return rows.filter((r) => String(r[ix.email] || '').includes('@')).map((r) => {
+    const mk = ix.mkt >= 0 ? norm(r[ix.mkt] || '') : '';
+    return {
+      email: r[ix.email].trim(), name: ix.name >= 0 ? (r[ix.name] || '').trim() : '', phone: ix.phone >= 0 ? (r[ix.phone] || '').trim() : '',
+      created_at: ix.date >= 0 ? isoDate(r[ix.date]) : undefined,
+      ...(mk === 'suscripto' ? { accepts_marketing: true } : mk === 'desuscripto' ? { accepts_marketing: false } : {}),
+    };
+  });
+}
 function viewImport() {
   $('#view').innerHTML = `
     <div class="page-head"><div><h1>Importar</h1><div class="sub">Productos, clientas y ventas de Tiendanube.</div></div></div>
@@ -570,6 +600,8 @@ function viewImport() {
     <div class="card form" style="max-width:640px;margin-top:18px"><h2>Clientas y ventas de Tiendanube</h2>
       <p>Pegá acá los datos de clientas y ventas leídos del administrador de Tiendanube. Se puede repetir: las clientas se cruzan por email y las ventas por número (quedan como TN-1053). Las ventas importadas no mandan emails, no tocan el stock y no se cancelan solas.</p>
       <div id="tnsum" class="small muted"></div>
+      <label class="fl"><span>Archivo de clientas de Tiendanube (CSV)</span><input id="tncsv" type="file" accept=".csv,text/csv"></label>
+      <div class="small muted" style="margin:-4px 0 8px">Es el archivo de <b>Clientes → Exportar</b> que Tiendanube manda por mail. Si no, pegá los datos abajo.</div>
       <label class="fl"><span>Datos</span><textarea id="tnjson" rows="6" placeholder='{"customers":[…],"orders":[…]}'></textarea></label>
       <div class="actions"><button class="btn primary" id="tnimp">Importar clientas y ventas</button></div>
       <div id="tnres"></div>
@@ -583,7 +615,13 @@ function viewImport() {
   tnSum();
   $('#tnimp').onclick = async (e) => {
     let data;
-    try { data = JSON.parse($('#tnjson').value); } catch { return toast('Los datos pegados no se pueden leer.', true); }
+    const f = $('#tncsv').files?.[0];
+    if (f) {
+      try { data = { customers: tnCustomersCsv(await f.arrayBuffer()), orders: [] }; } catch (err) { return toast(err.message, true); }
+      if (!data.customers.length) return toast('El archivo no tiene clientas con email.', true);
+    } else {
+      try { data = JSON.parse($('#tnjson').value); } catch { return toast('Elegí el archivo de clientas o pegá los datos.', true); }
+    }
     e.target.disabled = true;
     // Se manda en tandas para que cada pedido al servidor termine rápido.
     const cust = data.customers || [], ords = data.orders || [], N = 80;
@@ -598,7 +636,7 @@ function viewImport() {
         for (const key of Object.keys(tot)) tot[key] += r[key] || 0;
       }
       $('#tnres').innerHTML = `<div class="notice ok">Listo: ${tot.customers} clientas leídas (${tot.customersNew} nuevas) y ${tot.orders} ventas (${tot.ordersNew} nuevas, ${tot.ordersUpdated} actualizadas)${tot.skipped ? `, ${tot.skipped} sin datos suficientes` : ''}.</div>`;
-      $('#tnjson').value = '';
+      $('#tnjson').value = ''; $('#tncsv').value = '';
       tnSum();
     } catch (err) { $('#tnres').innerHTML = `<div class="notice">${esc(err.message)} (se cortó en la tanda ${e.target.textContent.replace(/\D+/, '')}; se puede volver a importar, no duplica)</div>`; }
     e.target.disabled = false; e.target.textContent = 'Importar clientas y ventas';
