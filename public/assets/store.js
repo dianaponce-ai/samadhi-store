@@ -472,7 +472,7 @@ function renderModal() {
         <div class="pdp-acc">
           ${details ? `<details open><summary>Detalles de la prenda</summary><div>${esc(details).replace(/\n/g, '<br>')}</div></details>` : ''}
           ${measures ? `<details id="pdpMeasures"><summary>Medidas</summary><div>${esc(measures).replace(/\n/g, '<br>')}</div></details>` : ''}
-          <details><summary>Envíos y retiro</summary><div>Envíos a todo el país con Andreani, a domicilio o a sucursal${CAT.shipping.freeShippingFrom ? `. Sin cargo desde ${fmt(CAT.shipping.freeShippingFrom)}` : ''}.${CAT.shipping.pickup ? ` Retiro sin cargo en ${esc(CAT.shipping.pickup.address)}.` : ''}</div></details>
+          <details><summary>Envíos y retiro</summary><div>Envíos a todo el país por Correo Argentino${CAT.shipping.freeShippingFrom ? `. Sin cargo desde ${fmt(CAT.shipping.freeShippingFrom)}` : ''}.${CAT.shipping.pickup ? ` Retiro sin cargo en ${esc(CAT.shipping.pickup.address)}.` : ''}</div></details>
           <details><summary>Medios de pago</summary><div>${cuotas() ? `${esc(instLine(price))} con Mercado Pago.` : 'Mercado Pago.'}${transferPct() ? ` ${transferPct()}% OFF pagando por transferencia.` : ''}</div></details>
           <details><summary>Cambios y devoluciones</summary><div>Tenés 30 días para cambiar la prenda, sin uso y con etiquetas, y 10 días para arrepentirte de la compra. <button class="link-btn" type="button" data-legal="returns">Ver la política completa</button></div></details>
         </div>
@@ -590,11 +590,11 @@ function renderDrawer() {
       <div class="cp-row">${inp('cp', 'Código postal', 'inputmode="numeric" maxlength="4" autocomplete="postal-code"')}<button type="button" class="btn sm" id="quoteBtn">Calcular</button></div>
       <div class="ship-opts" id="shipOpts">${shipOptionsHTML(method)}</div>
       ${err('method')}
-      ${method === 'andreani_domicilio' ? `
+      ${method === 'correo_domicilio' ? `
         <div class="row3">${inp('calle', 'Calle', 'autocomplete="address-line1"')}${inp('numero', 'Altura', 'inputmode="numeric"')}${inp('piso', 'Piso / Depto')}</div>
         <div class="row2">${inp('localidad', 'Localidad', 'autocomplete="address-level2"')}${inp('provincia', 'Provincia', 'autocomplete="address-level1"')}</div>
         ${inp('referencia', 'Entre calles (opcional)')}` : ''}
-      ${method === 'andreani_sucursal' ? `<div class="fl"><label for="f-branch">Sucursal Andreani</label><select id="f-branch" name="branch">${co.branches.length ? '<option value="">Elegí la sucursal</option>' + co.branches.map((b) => `<option value="${esc(b.id)}" ${f.branch === b.id ? 'selected' : ''}>${esc(b.nombre)} · ${esc(b.direccion)}</option>`).join('') : '<option value="">Buscando sucursales…</option>'}</select>${err('branch')}</div>` : ''}
+      ${method === 'correo_sucursal' ? `<div class="fl"><label for="f-branch">Sucursal de Correo Argentino</label><select id="f-branch" name="branch">${co.branches.length ? '<option value="">Elegí la sucursal</option>' + co.branches.map((b) => `<option value="${esc(b.id)}" ${f.branch === b.id ? 'selected' : ''}>${esc(b.nombre)} · ${esc(b.direccion)}</option>`).join('') : '<option value="">Buscando sucursales…</option>'}</select>${err('branch')}</div>` : ''}
       <h4 class="caps">Pago</h4>
       <div class="ship-opts">
         <label class="ship-opt"><input type="radio" name="payment" value="mercadopago" ${payWith === 'mercadopago' ? 'checked' : ''}><span>Mercado Pago<small>${cuotas() ? `Hasta ${cuotas()} cuotas sin interés · ` : ''}tarjetas, débito y dinero en cuenta</small></span><span></span></label>
@@ -624,13 +624,13 @@ function freeShipNote() {
   return `<p class="note">${left > 0 ? `Te faltan ${fmt(left)} para el envío sin cargo.` : 'Tu envío es sin cargo.'}</p>`;
 }
 function shipOptionsHTML(method) {
-  if (co.quoting) return '<p class="note">Cotizando con Andreani…</p>';
+  if (co.quoting) return '<p class="note">Calculando el envío…</p>';
   const opts = co.options.length ? co.options : (CAT.shipping.pickup ? [{ method: 'retiro', label: 'Retiro en el local', cost: 0, detail: [CAT.shipping.pickup.address, CAT.shipping.pickup.hours].filter(Boolean).join(' · ') }] : []);
   if (!opts.length) return '<p class="note">Escribí tu código postal para ver las opciones de envío.</p>';
   return opts.map((o) => o.error
     ? `<div class="ship-opt err"><span></span><span>${esc(o.label)}<small>${esc(o.error)}</small></span><span></span></div>`
     : `<label class="ship-opt"><input type="radio" name="method" value="${o.method}" ${method === o.method ? 'checked' : ''}><span>${esc(o.label)}<small>${esc(o.days || o.detail || '')}</small></span><span class="money">${o.cost ? fmt(o.cost) : 'Sin cargo'}</span></label>`).join('')
-    + (co.options.length ? '' : '<p class="note">Escribí tu código postal para cotizar el envío con Andreani.</p>');
+    + (co.options.length ? '' : '<p class="note">Escribí tu código postal para calcular el envío por Correo Argentino.</p>');
 }
 function readForm() {
   const form = $('#coForm');
@@ -654,13 +654,13 @@ async function quote() {
   readForm();
   const cp = (co.form.cp || '').replace(/\D/g, '');
   if (cp.length !== 4) { co.errors = { ...co.errors, cp: 'El código postal tiene 4 números.' }; renderDrawer(); return; }
-  co.errors = { ...co.errors, cp: '' }; co.quoting = true; renderDrawer();
+  co.errors = { ...co.errors, cp: '' }; co.quoting = true; co.branches = []; co.form.branch = ''; renderDrawer();
   try {
     co.options = (await api('/api/shipping/quote', { cp, items: cartPayload(), coupon: co.coupon?.code })).options;
     if (!co.form.method || !co.options.some((o) => o.method === co.form.method && !o.error)) co.form.method = co.options.find((o) => !o.error)?.method || '';
   } catch (e) { co.alert = e.message; }
   co.quoting = false; renderDrawer();
-  if (co.form.method === 'andreani_sucursal') loadBranches();
+  if (co.form.method === 'correo_sucursal') loadBranches();
 }
 async function loadBranches() {
   const cp = (co.form.cp || '').replace(/\D/g, '');
@@ -682,10 +682,10 @@ async function pay() {
   if ((f.name || '').trim().length < 3) errors.name = 'Escribí tu nombre y apellido.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email || '')) errors.email = 'Revisá el email.';
   if ((f.phone || '').replace(/\D/g, '').length < 8) errors.phone = 'Dejanos un teléfono con código de área.';
-  if ((f.dni || '').replace(/\D/g, '').length < 7) errors.dni = 'Andreani pide el DNI de quien recibe.';
+  if ((f.dni || '').replace(/\D/g, '').length < 7) errors.dni = 'El correo pide el DNI de quien recibe.';
   if (!f.method) errors.method = 'Calculá el envío con tu código postal y elegí una opción.';
-  if (f.method === 'andreani_domicilio') { if (!f.calle) errors.calle = 'Falta la calle.'; if (!f.numero) errors.numero = 'Falta la altura.'; if (!f.localidad) errors.localidad = 'Falta la localidad.'; }
-  if (f.method === 'andreani_sucursal' && !f.branch) errors.branch = 'Elegí la sucursal.';
+  if (f.method === 'correo_domicilio') { if (!f.calle) errors.calle = 'Falta la calle.'; if (!f.numero) errors.numero = 'Falta la altura.'; if (!f.localidad) errors.localidad = 'Falta la localidad.'; }
+  if (f.method === 'correo_sucursal' && !f.branch) errors.branch = 'Elegí la sucursal.';
   co.errors = errors; co.alert = '';
   if (Object.keys(errors).length) { renderDrawer(); $('#drawer [aria-invalid="true"]')?.focus(); return; }
   co.busy = true; renderDrawer();
@@ -744,7 +744,7 @@ function bindDrawer() {
     const iq = t.closest('[data-iq]');
     if (iq && !iq.disabled) { const [ix, d] = iq.dataset.iq.split('|').map(Number); const l = cartLines()[ix]; const c = cart.find((x) => x.variant_id === l.variant_id); c.qty = Math.min(l.max, Math.max(1, c.qty + d)); saveCart(); updateCount(); renderDrawer(); return; }
     const rm = t.closest('[data-rm]'); if (rm) { const l = cartLines()[Number(rm.dataset.rm)]; cart = cart.filter((x) => x.variant_id !== l.variant_id); saveCart(); updateCount(); renderDrawer(); return; }
-    if (t.closest('#toCheckout')) { gaTrack('begin_checkout', { value: subtotal(), items: cartLines().map((l) => gaItem(l.p, l.v, l.qty)) }); co.step = 'co'; co.alert = ''; prefillCheckout(); renderDrawer(); $('#f-name')?.focus(); if (co.form.coupon && !co.coupon) applyCoupon(); return; }
+    if (t.closest('#toCheckout')) { gaTrack('begin_checkout', { value: subtotal(), items: cartLines().map((l) => gaItem(l.p, l.v, l.qty)) }); co.step = 'co'; co.alert = ''; prefillCheckout(); renderDrawer(); $('#f-name')?.focus(); if (co.form.coupon && !co.coupon) applyCoupon(); else if (co.form.cp) quote(); return; }
     if (t.closest('#backBag')) { readForm(); co.step = 'bag'; renderDrawer(); return; }
     if (t.closest('#quoteBtn')) { quote(); return; }
     if (t.closest('#couponBtn')) { applyCoupon(); return; }
@@ -755,10 +755,12 @@ function bindDrawer() {
     if (t.closest('[data-close]')) closeAll();
   });
   $('#drawer').addEventListener('change', (e) => {
-    if (e.target.name === 'method') { readForm(); co.errors.method = ''; renderDrawer(); if (co.form.method === 'andreani_sucursal' && !co.branches.length) loadBranches(); }
+    if (e.target.name === 'method') { readForm(); co.errors.method = ''; renderDrawer(); if (co.form.method === 'correo_sucursal' && !co.branches.length) loadBranches(); }
     if (e.target.name === 'branch') co.form.branch = e.target.value;
     if (e.target.name === 'payment') { readForm(); renderDrawer(); }
   });
+  // Al completar el código postal se calcula solo.
+  $('#drawer').addEventListener('input', (e) => { if (e.target.name === 'cp' && e.target.value.replace(/\D/g, '').length === 4) quote(); });
   $('#drawer').addEventListener('focusout', (e) => { if (e.target.name === 'email' || e.target.name === 'name') { readForm(); syncCart(); } });
   $('#drawer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.name === 'cp') { e.preventDefault(); quote(); } });
   $('#drawer').addEventListener('submit', (e) => e.preventDefault());
@@ -848,7 +850,7 @@ function renderAccount() {
           ${o.items.map((i) => `<div class="tot"><span>${esc(i.name)} <small class="note">· ${esc(i.variant_label)} × ${i.qty}</small></span><span class="money">${fmt(i.unit_price * i.qty)}</span></div>`).join('')}
           <div class="tot"><span>${esc(o.shippingLabel)}</span><span class="money">${o.shippingCost ? fmt(o.shippingCost) : 'Sin cargo'}</span></div>
           ${o.discount ? `<div class="tot save"><span>Descuentos</span><span class="money">− ${fmt(o.discount)}</span></div>` : ''}
-          ${o.andreaniNumber ? `<p class="note">Envío Andreani ${esc(o.andreaniNumber)}${o.trackingStatus ? ' · ' + esc(o.trackingStatus) : ''}</p>` : ''}<button class="btn sm" type="button" data-track-order="${esc(o.number)}">Seguir mi pedido</button>
+          ${o.trackingNumber ? `<p class="note">Seguimiento de Correo Argentino: ${esc(o.trackingNumber)}${o.trackingStatus ? ' · ' + esc(o.trackingStatus) : ''}</p>` : ''}<button class="btn sm" type="button" data-track-order="${esc(o.number)}">Seguir mi pedido</button>
           ${o.transfer ? `<p class="note">${o.receipts ? 'Recibimos tu comprobante. Lo estamos revisando.' : `Falta la transferencia de ${fmt(o.total)}${o.transfer.alias ? ` al alias ${esc(o.transfer.alias)}` : ''}.`}</p>${o.token ? `<a class="btn sm" href="/pedido?t=${encodeURIComponent(o.token)}">${o.receipts ? 'Ver mi pedido' : 'Ver datos y subir comprobante'}</a>` : ''}` : ''}
         </div>` : ''}
       </div>`).join('');
@@ -1178,15 +1180,15 @@ function renderTrack() {
       ? `<div class="alert">${o.ended === 'refunded' ? 'Este pedido fue devuelto: el reintegro se hizo por el mismo medio de pago.' : 'Este pedido está cancelado.'}</div>`
       : `<ol class="timeline">${o.steps.map((s) => `<li class="${s.done ? 'done' : ''} ${s.current ? 'current' : ''}"><span class="dot"></span><div><b>${esc(s.label)}</b>${s.at && s.done ? `<small class="note">${esc(dDate(s.at))}</small>` : ''}${s.current ? `<div class="note">${esc(s.note)}</div>` : ''}</div></li>`).join('')}</ol>`;
     const addr = o.shippingMethod === 'retiro' ? (CAT.shipping.pickup ? `${CAT.shipping.pickup.address}${CAT.shipping.pickup.hours ? ' · ' + CAT.shipping.pickup.hours : ''}` : 'Retiro en el local')
-      : o.shippingMethod === 'andreani_sucursal' ? (o.branch || 'Sucursal Andreani') : [o.address.calle, o.address.numero, o.address.localidad].filter(Boolean).join(' ');
+      : o.shippingMethod === 'correo_sucursal' ? (o.branch || 'Sucursal de Correo Argentino') : [o.address.calle, o.address.numero, o.address.localidad].filter(Boolean).join(' ');
     body = `<div class="track-res">
       <div class="track-top"><div><div class="caps">Pedido</div><div class="track-num">${esc(o.number)}</div></div><span class="st st-${esc(o.status)}">${esc(o.statusLabel)}</span></div>
       ${o.transfer && o.receipts ? '<div class="note">Recibimos tu comprobante. Lo revisamos y te avisamos por email.</div>' : o.transfer ? `<div class="alert">Falta la transferencia de <b>${fmt(o.total)}</b>${o.transfer.alias ? ` al alias <b>${esc(o.transfer.alias)}</b>` : ''}. Te mandamos los datos por email.</div>` : ''}
       ${tl}
       <div class="track-box"><div class="caps">${esc(o.shippingLabel)}</div><div>${esc(addr)}</div>
-        ${o.andreaniNumber ? `<div class="note">Envío Andreani ${esc(o.andreaniNumber)}</div>` : ''}
+        ${o.trackingNumber ? `<div class="note">Seguimiento de Correo Argentino: ${esc(o.trackingNumber)}</div>` : ''}
         ${o.trackingEvents?.length ? `<ul class="trazas">${o.trackingEvents.slice().reverse().slice(0, 6).map((e) => `<li><b>${esc(e.estado || '')}</b><small class="note">${esc(dDate(e.fecha))}${e.sucursal ? ' · ' + esc(e.sucursal) : ''}</small></li>`).join('')}</ul>` : ''}
-        ${o.trackingUrl ? `<a class="btn sm" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">Ver en Andreani</a>` : ''}</div>
+        ${o.trackingUrl ? `<a class="btn sm" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">Seguir en Correo Argentino</a>` : ''}</div>
       <div class="track-items">${o.items.map((i) => `<div class="ti">${i.image ? `<img src="${esc(sized(i.image, 320))}" alt="" loading="lazy">` : '<span></span>'}<div><div class="nm">${esc(i.name)}</div><small class="note">${esc(i.variant_label || '')}${i.qty > 1 ? ` · ${i.qty} u.` : ''}</small></div><span class="money">${fmt(i.unit_price * i.qty)}</span></div>`).join('')}
         <div class="tot"><span>${esc(o.shippingLabel)}</span><span class="money">${o.shippingCost ? fmt(o.shippingCost) : 'Sin cargo'}</span></div>
         ${o.discount ? `<div class="tot save"><span>Descuentos</span><span class="money">− ${fmt(o.discount)}</span></div>` : ''}

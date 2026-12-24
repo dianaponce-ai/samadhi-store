@@ -4,8 +4,8 @@
 // Formato simple: "## Título", "### Subtítulo", "- ítem de lista", **negrita** y párrafos separados por una línea en blanco.
 
 export const DEFAULT_FAQ = [
-  { q: '¿Cuánto tarda en llegar mi pedido?', a: 'Despachamos en 24 a 48 horas hábiles desde que se acredita el pago. Andreani tarda entre 2 y 4 días hábiles en La Plata, CABA y GBA, y entre 3 y 7 días hábiles en el resto del país. Cuando sale, te mandamos el número de seguimiento por email.' },
-  { q: '¿Cómo sigo mi pedido?', a: 'En el pie de la página tocá **Seguir mi pedido** y escribí tu número de pedido (por ejemplo S-1042) y tu email. Ves en qué estado está y, si ya salió, el recorrido del envío de Andreani.' },
+  { q: '¿Cuánto tarda en llegar mi pedido?', a: 'Despachamos en 24 a 48 horas hábiles desde que se acredita el pago. Correo Argentino informa entre 2 y 5 días hábiles para la entrega. Cuando sale, te mandamos el número de seguimiento por email.' },
+  { q: '¿Cómo sigo mi pedido?', a: 'En el pie de la página tocá **Seguir mi pedido** y escribí tu número de pedido (por ejemplo S-1042) y tu email. Ves en qué estado está y, si ya salió, el número para seguirlo en la página de Correo Argentino.' },
   { q: '¿Puedo retirar en el local?', a: 'Sí. Elegí **Retiro en el local** al finalizar la compra y es sin cargo. Te avisamos por email cuando esté listo para pasar a buscarlo.' },
   { q: '¿Qué medios de pago aceptan?', a: 'Pagás con Mercado Pago: tarjetas de crédito y débito, dinero en cuenta y efectivo en puntos de pago. Hay **3 cuotas sin interés** con tarjetas de crédito. También podés pagar por **transferencia bancaria con 10% OFF**.' },
   { q: '¿Cómo funciona el pago por transferencia?', a: 'Al confirmar la compra te mostramos los datos de la cuenta y te los mandamos por email. Reservamos las prendas por 48 horas. Cuando recibimos la transferencia te avisamos y preparamos el pedido. Para agilizarlo, subí el comprobante desde la página de tu pedido o mandalo por WhatsApp.' },
@@ -33,8 +33,8 @@ Samadhi Style · [Razón social] · CUIT [completar] · [Domicilio del local], L
 - El pedido se confirma cuando el pago queda acreditado.
 
 ### Envíos y retiro
-- Enviamos a todo el país con Andreani, a domicilio o a sucursal. El costo se calcula según el código postal y se muestra antes de pagar.
-- Los plazos de entrega son estimados y los informa Andreani. Te mandamos el número de seguimiento por email.
+- Enviamos a todo el país por Correo Argentino. El costo se calcula según el código postal y se muestra antes de pagar.
+- Los plazos de entrega son estimados y los informa Correo Argentino. Te mandamos el número de seguimiento por email.
 - Revisá que los datos de entrega sean correctos. Si el envío vuelve por un dato erróneo o por ausencia reiterada, el nuevo envío corre por cuenta de quien compra.
 - Retiro en el local sin cargo, una vez que te avisamos que el pedido está listo.
 
@@ -62,7 +62,7 @@ Queremos que cada prenda te quede como la imaginaste. Si no es así, tenés esta
 - La prenda tiene que estar **sin uso, sin lavar y con todas sus etiquetas**.
 - Podés cambiarla por otro talle o color, por otra prenda (pagando o recibiendo la diferencia) o por un crédito para usar en la tienda.
 - Las prendas en Sale también tienen cambio.
-- **Cómo hacerlo:** escribinos por WhatsApp al (0221) 5046554 con tu número de pedido. Podés traer la prenda al local sin cargo o mandarla por Andreani; en ese caso, el envío de ida y vuelta del cambio corre por tu cuenta.
+- **Cómo hacerlo:** escribinos por WhatsApp al (0221) 5046554 con tu número de pedido. Podés traer la prenda al local sin cargo o mandarla por Correo Argentino; en ese caso, el envío de ida y vuelta del cambio corre por tu cuenta.
 
 ### Derecho de arrepentimiento
 - Tenés **10 días corridos** desde que recibís el pedido para arrepentirte de la compra, sin dar explicaciones y sin costo (artículo 34 de la Ley 24.240 y artículo 1110 del Código Civil y Comercial).
@@ -110,7 +110,7 @@ Los datos que te pedimos al comprar los necesitamos para cobrar, entregar y fact
 ### Con quién los compartimos
 No vendemos tus datos. Los compartimos sólo con los servicios que hacen falta para que la tienda funcione:
 - **Mercado Pago**, para cobrar tu compra.
-- **Andreani**, para entregar tu pedido.
+- **Correo Argentino**, para entregar tu pedido.
 - **Google**, para generar las imágenes del probador virtual. También nos provee las tipografías del sitio, y para eso recibe la dirección IP de tu dispositivo.
 - **Los proveedores de alojamiento, base de datos y envío de emails** de la tienda.
 

@@ -11,7 +11,10 @@ import { HttpError, slugify, isEmail } from '../lib/util.js';
 import { invalidateCatalog } from '../lib/catalog.js';
 import { requireAdmin, requireRole, checkPassword, setSession, clearSession, loginLimiter, createAdmin, hashPassword, ROLES } from '../lib/auth.js';
 import * as orders from '../lib/orders.js';
-import * as andreani from '../integrations/andreani.js';
+import * as correo from '../integrations/correo.js';
+import { correoKeysStatus, saveCorreoKeys, clearCorreoKeys } from '../lib/correo-keys.js';
+import { TARIFAS_DESDE, paquete, kilosFacturables } from '../lib/correo-tarifas.js';
+import { makeLabelPdf } from '../lib/pdf.js';
 import * as mp from '../integrations/mercadopago.js';
 import { importTiendanube, seedBannersIfEmpty } from '../lib/importer.js';
 import * as lince from '../integrations/dragonfish.js';
@@ -98,7 +101,8 @@ function orderDetail(id) {
     statusLabel: orders.ORDER_STATUS[o.status],
     methodLabel: orders.SHIPPING_METHOD[o.shipping_method],
     paymentLabel: mp.PAYMENT_STATUS_ES[o.payment_status] || o.payment_status,
-    trackingUrl: o.andreani_number ? andreani.trackingUrl(o.andreani_number) : '',
+    trackingUrl: o.andreani_number ? correo.SEGUIMIENTO_WEB : '',
+    micorreo: { connected: correoKeysStatus().connected, web: correo.MICORREO_WEB },
     customerOrders: get('SELECT COUNT(*) AS n FROM orders WHERE customer_id = ?', o.customer_id).n,
   };
 }
@@ -121,16 +125,17 @@ admin.post('/orders/:id/shipment', wrap(async (req, res) => {
   await orders.createShipment(int(req.params.id));
   res.json(orderDetail(int(req.params.id)));
 }));
-admin.post('/orders/:id/tracking', wrap(async (req, res) => {
-  await orders.refreshTracking(int(req.params.id));
+admin.post('/orders/:id/tracking', (req, res) => {
+  orders.saveTracking(int(req.params.id), req.body?.number, req.admin.email);
   res.json(orderDetail(int(req.params.id)));
-}));
-admin.get('/orders/:id/label', wrap(async (req, res) => {
+});
+admin.get('/orders/:id/label', (req, res) => {
   const o = get('SELECT * FROM orders WHERE id = ?', int(req.params.id));
-  if (!o?.andreani_number) throw new HttpError(400, 'Primero creá el envío en Andreani.');
-  const pdf = await andreani.label(o);
-  res.set('Content-Type', 'application/pdf').set('Content-Disposition', `inline; filename="etiqueta-${o.number}.pdf"`).send(pdf);
-}));
+  if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
+  if (o.shipping_method === 'retiro') throw new HttpError(400, 'Este pedido es para retirar en el local.');
+  const pdf = makeLabelPdf(o, { ...getSetting('shipping'), store: getSetting('store'), kilos: kilosFacturables(paquete(orders.packageItems(o.id))) });
+  res.set('Content-Type', 'application/pdf').set('Cache-Control', 'private, no-store').set('Content-Disposition', `inline; filename="rotulo-${o.number}.pdf"`).send(pdf);
+});
 admin.post('/orders/:id/refund', onlyAdmin, wrap(async (req, res) => {
   const o = get('SELECT * FROM orders WHERE id = ?', int(req.params.id));
   if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
@@ -401,8 +406,7 @@ admin.get('/settings', onlyAdmin, (req, res) => {
       mercadopago: mpKeys.mock ? 'prueba' : 'conectado',
       webhookSecret: !!mpKeys.webhookSecret,
       mpKeys: mpKeysStatus(),
-      andreani: config.andreani.mock ? 'prueba' : 'conectado',
-      andreaniContratos: { domicilio: !!config.andreani.contratoDomicilio, sucursal: !!config.andreani.contratoSucursal },
+      correo: { ...correoKeysStatus(), tarifasDesde: TARIFAS_DESDE },
       email: config.mail.smtpUrl ? 'conectado' : 'sin configurar',
       sessionSecret: !config.ephemeralSecret,
     },
@@ -424,10 +428,20 @@ admin.put('/integrations/mercadopago', onlyAdmin, wrap(async (req, res) => {
   res.json(mpKeysStatus());
 }));
 admin.delete('/integrations/mercadopago', onlyAdmin, (req, res) => { clearMpKeys(); res.json(mpKeysStatus()); });
-admin.post('/integrations/andreani/test', onlyAdmin, wrap(async (req, res) => {
-  const cp = String(req.body?.cp || '1425');
-  const r = await andreani.quote({ cp, kind: 'domicilio', items: [{ qty: 1, unit_price: 50000, weight_kg: 0.5, height_cm: 5, width_cm: 30, depth_cm: 30 }] });
-  res.json({ ok: true, ...r });
+admin.put('/integrations/correo', onlyAdmin, wrap(async (req, res) => {
+  const t = (k) => String(req.body?.[k] || '').trim();
+  const k = { apiUser: t('apiUser'), apiPassword: t('apiPassword'), customerId: t('customerId').replace(/\D/g, ''), email: t('email'), password: String(req.body?.password || '') };
+  if (!k.apiUser || !k.apiPassword) throw new HttpError(422, 'Pegá el usuario y la contraseña de la API que te dio Correo Argentino.');
+  if (!k.customerId && !(k.email && k.password)) throw new HttpError(422, 'Falta el número de cliente de MiCorreo, o el email y la contraseña con los que entrás a MiCorreo.');
+  try { k.customerId = await correo.checkKeys(k); } catch (err) { throw new HttpError(422, /timeout|abort|fetch failed/i.test(err.message) ? 'Correo Argentino no respondió. Probá de nuevo en unos minutos.' : err.message); }
+  saveCorreoKeys(k, req.admin.email);
+  invalidateCatalog();
+  res.json(correoKeysStatus());
+}));
+admin.delete('/integrations/correo', onlyAdmin, (req, res) => { clearCorreoKeys(); invalidateCatalog(); res.json(correoKeysStatus()); });
+admin.post('/integrations/correo/test', onlyAdmin, wrap(async (req, res) => {
+  const cp = String(req.body?.cp || '').replace(/\D/g, '').slice(0, 4);
+  try { res.json(await correo.quote({ cp, items: [{ qty: 1, unit_price: 50000, weight_kg: 0.5, height_cm: 5, width_cm: 30, depth_cm: 30 }] })); } catch (err) { throw new HttpError(400, err.message); }
 }));
 admin.get('/webhooks', onlyAdmin, (req, res) => res.json(all('SELECT * FROM webhook_log ORDER BY id DESC LIMIT 60')));
 

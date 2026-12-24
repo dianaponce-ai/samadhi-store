@@ -1,3 +1,4 @@
+import { correoKeys } from './correo-keys.js';
 import { all, getSetting } from './db.js';
 import { publicContent } from './content.js';
 import { publicTryon } from '../integrations/fashn.js';
@@ -58,8 +59,8 @@ export function publicCatalog() {
     shipping: {
       pickup: shipping.pickupEnabled ? { address: shipping.pickupAddress, hours: shipping.pickupHours } : null,
       freeShippingFrom: shipping.freeShippingFrom || 0,
-      domicilio: !!shipping.andreaniDomicilio,
-      sucursal: !!shipping.andreaniSucursal,
+      domicilio: !!shipping.correoDomicilio,
+      sucursal: !!shipping.correoSucursal && correoKeys.connected,
     },
     payments: { installments: pay.installments || 1, transfer: pay.transferEnabled ? { discount: pay.transferDiscount || 0 } : null },
     content: publicContent(),

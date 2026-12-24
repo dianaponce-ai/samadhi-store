@@ -11,7 +11,7 @@ export function buildTimeline(order, events = []) {
     { key: 'preparing', label: 'En preparación', note: 'Estamos preparando tus prendas.', at: when('preparing') },
     pickup
       ? { key: 'ready_pickup', label: 'Listo para retirar', note: 'Ya podés pasar a buscarlo por el local.', at: order.ready_at || when('ready_pickup') }
-      : { key: 'shipped', label: 'Despachado', note: 'Salió con Andreani.', at: order.shipped_at || when('shipped') },
+      : { key: 'shipped', label: 'Despachado', note: 'Salió por Correo Argentino.', at: order.shipped_at || when('shipped') },
     { key: 'delivered', label: pickup ? 'Retirado' : 'Entregado', note: pickup ? '¡Gracias por pasar!' : 'Llegó a destino.', at: when('delivered') },
   ];
   const rank = { pending_payment: 0, paid: 1, preparing: 2, ready_pickup: 3, shipped: 3, delivered: 4 };

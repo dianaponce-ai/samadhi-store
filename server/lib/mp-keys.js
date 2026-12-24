@@ -11,13 +11,13 @@ const KEY = '_mp_keys'; // con guion bajo: no sale en /settings ni en la vista p
 const secrets = () => [process.env.SESSION_SECRET?.trim(), pgUrl, tursoUrl, config.sessionSecret].filter(Boolean);
 const derive = (secret) => Buffer.from(crypto.hkdfSync('sha256', secret, 'samadhi', 'claves-mercado-pago', 32));
 
-function encrypt(text) {
+export function encrypt(text) {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', derive(secrets()[0]), iv);
   const data = Buffer.concat([c.update(text, 'utf8'), c.final()]);
   return [iv, c.getAuthTag(), data].map((b) => b.toString('base64url')).join('.');
 }
-function decrypt(value) {
+export function decrypt(value) {
   if (!value) return '';
   const [iv, tag, data] = value.split('.').map((p) => Buffer.from(p, 'base64url'));
   for (const s of secrets()) {
@@ -27,7 +27,7 @@ function decrypt(value) {
       return Buffer.concat([d.update(data), d.final()]).toString('utf8');
     } catch { /* se cifró con otra: probamos la siguiente */ }
   }
-  console.error('[mp] Hay una clave guardada en el panel que no se puede leer: hay que cargarla de nuevo.');
+  console.error('[claves] Hay una clave guardada en el panel que no se puede leer: hay que cargarla de nuevo.');
   return '';
 }
 

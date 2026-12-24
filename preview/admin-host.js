@@ -31,7 +31,7 @@ window.__ADMIN_EMBED = {
   link(href) {
     if (href === '/' || href.startsWith('/#tienda')) { close(false); return ''; }
     if (href.startsWith('/#p/')) { close(false); window.dispatchEvent(new CustomEvent('samadhi-open', { detail: { slug: href.slice(4) } })); return ''; }
-    if (href.includes('/label')) return 'Vista previa: en la tienda publicada se abre la etiqueta de Andreani en PDF para imprimir.';
+    if (href.includes('/label')) return 'Vista previa: en la tienda publicada se abre el rótulo en PDF para imprimir.';
     if (href.includes('orders.csv')) return 'Vista previa: en la tienda publicada se descarga la planilla de pedidos.';
     return '';
   },

@@ -100,7 +100,7 @@ function render(o) {
         <p class="note" style="margin:0">Una foto, captura o PDF. Lo ve sólo nuestro equipo.${o.transfer.whatsapp ? ` También podés mandarlo por WhatsApp al ${esc(o.transfer.whatsapp)}.` : ''}</p>
       </div></div>`
     : o.status === 'pending_payment' ? `<div class="box" style="text-align:center"><p class="note">Pago: ${esc(o.paymentLabel)}</p><button class="btn solid" id="retry">Pagar con Mercado Pago</button></div>` : ''}
-    ${o.andreaniNumber ? `<div class="box"><div class="caps">Envío Andreani</div><div class="money" style="font-size:18px">${esc(o.andreaniNumber)}</div>${o.trackingStatus ? `<p class="note">Último estado: ${esc(o.trackingStatus)}</p>` : ''}${o.trackingUrl ? `<a class="btn" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">Seguir mi envío</a>` : ''}</div>` : ''}
+    ${o.trackingNumber ? `<div class="box"><div class="caps">Seguimiento · Correo Argentino</div><div class="money" style="font-size:18px">${esc(o.trackingNumber)}</div>${o.trackingStatus ? `<p class="note">Último estado: ${esc(o.trackingStatus)}</p>` : ''}${o.trackingUrl ? `<a class="btn" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">Seguir mi envío</a>` : ''}</div>` : ''}
     <div class="box">
       ${o.items.map((i) => `<div class="it-row"><div class="th">${i.image ? `<img src="${esc(sized(i.image))}" alt="" onerror="this.remove()">` : ''}</div><div><div style="font-family:var(--serif);font-size:18px">${esc(i.name)}</div><div class="note">${esc(i.variant_label)} · ${i.qty} u.</div></div><div class="money">${fmt(i.unit_price * i.qty)}</div></div>`).join('')}
       <div class="tot" style="border-top:1px solid var(--linea);padding-top:12px"><span>Productos</span><span class="money">${fmt(o.subtotal)}</span></div>

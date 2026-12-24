@@ -1,11 +1,12 @@
 // Servidor de prueba para la vista previa: responde las mismas rutas que server/ pero en el navegador,
 // con el catálogo real de Tiendanube y sin datos de prueba. Los cambios se guardan solo en este navegador.
-const KEY = 'samadhi-demo-v12';
+const KEY = 'samadhi-demo-v13';
 const SEED = window.SAMADHI_EMBED;
+const { TARIFAS_DESDE, paquete, tarifa } = window.__CORREO;
 const DEMO_USERS = window.__SAMADHI_DEMO_USERS;
 
 const STATUS = { pending_payment: 'Esperando pago', paid: 'Pagado', preparing: 'En preparación', ready_pickup: 'Listo para retirar', shipped: 'Despachado', delivered: 'Entregado', cancelled: 'Cancelado', refunded: 'Devuelto' };
-const METHOD = { andreani_domicilio: 'Andreani a domicilio', andreani_sucursal: 'Andreani a sucursal', retiro: 'Retiro en el local' };
+const METHOD = { correo_domicilio: 'Correo Argentino a domicilio', correo_sucursal: 'Correo Argentino a sucursal', retiro: 'Retiro en el local' };
 const PAY = { approved: 'Aprobado', pending: 'Pendiente', rejected: 'Rechazado', refunded: 'Devuelto' };
 const ROLES = { admin: 'Administrador', manager: 'Gerente de tienda' };
 const PAID = ['paid', 'preparing', 'ready_pickup', 'shipped', 'delivered'];
@@ -39,7 +40,7 @@ function seedStateInner() {
     banners: SEED.banners.map((b, i) => ({ ...b, position: i, active: 1 })),
     settings: {
       store: { name: 'Samadhi Style', tagline: 'Lo auténtico también se viste.', email: '', phone: '', whatsapp: SEED.store.whatsapp || '', instagram: SEED.store.instagram || '', address: '', announcement: SEED.store.announcement || '', spaUrl: SEED.store.spaUrl || 'https://casa-samadhi.vercel.app' },
-      shipping: { pickupEnabled: true, pickupAddress: '', pickupHours: 'Lunes a sábado de 10 a 19', freeShippingFrom: 0, andreaniDomicilio: true, andreaniSucursal: true, extraHandling: 0,
+      shipping: { pickupEnabled: true, pickupAddress: '', pickupHours: 'Lunes a sábado de 10 a 19', freeShippingFrom: 0, correoDomicilio: true, correoSucursal: true, correoAjuste: 0, extraHandling: 0,
         origin: { calle: '', numero: '', codigoPostal: '', localidad: '', region: 'AR-B', pais: 'Argentina' }, sender: { nombreCompleto: 'Samadhi Style', email: '', documentoTipo: 'CUIT', documentoNumero: '', telefono: '' } },
       payments: { installments: 3, transferEnabled: true, transferDiscount: 10, bankHolder: '', bankName: '', bankCbu: '', bankAlias: '', transferHours: 48 },
       checkout: { requireDni: true, orderPrefix: 'S', nextOrderNumber: 1001 },
@@ -217,7 +218,7 @@ function publicCatalog() {
     categories: S.categories.filter((c) => c.visible && used.has(c.id)).sort((a, b) => a.position - b.position).map((c) => ({ ...c, count: products.filter((p) => p.categories.includes(c.id)).length })),
     banners: S.banners.filter((b) => b.active).sort((a, b) => a.position - b.position),
     store: { name: st.store.name, tagline: st.store.tagline, instagram: st.store.instagram, whatsapp: st.store.whatsapp, email: st.store.email, announcement: st.store.announcement, spaUrl: st.store.spaUrl || 'https://casa-samadhi.vercel.app' },
-    shipping: { pickup: st.shipping.pickupEnabled ? { address: st.shipping.pickupAddress, hours: st.shipping.pickupHours } : null, freeShippingFrom: st.shipping.freeShippingFrom || 0, domicilio: !!st.shipping.andreaniDomicilio, sucursal: !!st.shipping.andreaniSucursal },
+    shipping: { pickup: st.shipping.pickupEnabled ? { address: st.shipping.pickupAddress, hours: st.shipping.pickupHours } : null, freeShippingFrom: st.shipping.freeShippingFrom || 0, domicilio: !!st.shipping.correoDomicilio, sucursal: false },
     tryon: { requireLogin: S.settings.tryon.requireLogin !== false, ...(S.settings.tryon.engine === 'fashn' ? { enabled: S.settings.tryon.enabled, engine: 'fashn', mock: true, hidden: tryonHidden() }
       : S.settings.tryon.engine === 'gemini' ? { enabled: S.settings.tryon.enabled, engine: 'gemini', hidden: tryonHidden(), garments: Object.fromEntries(Object.entries(S.garments).filter(([id, g]) => g.status === 'aprobada').map(([id, { status, source, ...g }]) => [id, g])) }
       : { enabled: S.settings.tryon.enabled, engine: 'samadhi', garments: Object.fromEntries(Object.entries(S.garments).filter(([id, g]) => g.status === 'aprobada' && S.products.find((p) => p.id === Number(id))?.visible).map(([id, { status, source, ...g }]) => [id, g])), hidden: [] }) },
@@ -253,13 +254,12 @@ const couponDiscount = (c, sub) => (!c ? 0 : c.kind === 'percent' ? Math.round((
 function shippingOptions(cp, items, subtotal, coupon) {
   const s = S.settings.shipping;
   const free = (s.freeShippingFrom > 0 && subtotal >= s.freeShippingFrom) || (items.length && items.every((i) => i.free)) || coupon?.kind === 'free_shipping';
-  const n = Number(cp);
-  let base = 9800;
-  if (n >= 1000 && n <= 1499) base = 6200; else if (n >= 1600 && n <= 1999) base = 7400; else if (n >= 9000) base = 14500;
   const opts = [];
   if (/^\d{4}$/.test(cp)) {
-    if (s.andreaniDomicilio) opts.push({ method: 'andreani_domicilio', label: METHOD.andreani_domicilio, cost: free ? 0 : base + (s.extraHandling || 0), days: '2 a 5 días hábiles' });
-    if (s.andreaniSucursal) opts.push({ method: 'andreani_sucursal', label: METHOD.andreani_sucursal, cost: free ? 0 : Math.round(base * 0.78) + (s.extraHandling || 0), days: '3 a 6 días hábiles' });
+    if (s.correoDomicilio) {
+      const o = { method: 'correo_domicilio', label: METHOD.correo_domicilio };
+      try { opts.push({ ...o, cost: free ? 0 : tarifa({ cp, kind: 'domicilio', paquete: paquete(items), ajuste: s.correoAjuste }) + (s.extraHandling || 0), days: '2 a 5 días hábiles' }); } catch (e) { opts.push({ ...o, error: e.message }); }
+    }
   }
   if (s.pickupEnabled) opts.push({ method: 'retiro', label: METHOD.retiro, cost: 0, detail: [s.pickupAddress, s.pickupHours].filter(Boolean).join(' · ') });
   return { options: opts, free };
@@ -273,7 +273,7 @@ function publicOrder(o) {
     number: o.number, token: o.token, status: o.status, statusLabel: STATUS[o.status], paymentStatus: o.payment_status, paymentLabel: PAY[o.payment_status] || o.payment_status,
     name: o.name, email: o.email, items: o.items.map((i) => ({ name: i.name, variant_label: i.variant_label, image: i.image, unit_price: i.unit_price, qty: i.qty })),
     subtotal: o.subtotal, discount: o.discount, shippingCost: o.shipping_cost, total: o.total, shippingMethod: o.shipping_method, shippingLabel: METHOD[o.shipping_method],
-    andreaniNumber: o.andreani_number, trackingUrl: o.andreani_number ? `https://www.andreani.com/#!/informacionEnvio/${o.andreani_number}` : '', trackingStatus: o.tracking_status, createdAt: o.created_at,
+    trackingNumber: o.andreani_number, trackingUrl: o.andreani_number ? 'https://www.correoargentino.com.ar/formularios/e-commerce' : '', trackingStatus: o.tracking_status, createdAt: o.created_at,
     paymentMethod: o.payment_method === 'transferencia' ? 'transferencia' : 'mercadopago',
     transfer: o.payment_method === 'transferencia' && o.status === 'pending_payment' ? { holder: p.bankHolder, bank: p.bankName, cbu: p.bankCbu, alias: p.bankAlias, hours: p.transferHours, discount: p.transferDiscount, whatsapp: S.settings.store.whatsapp } : null,
   };
@@ -424,7 +424,7 @@ function storeRoute(method, path, q, b) {
     let coupon = null; try { coupon = b.coupon ? findCoupon(b.coupon, subtotal) : null; } catch { coupon = null; }
     return shippingOptions(cp, items, subtotal, coupon);
   }
-  if (path === '/api/shipping/branches') return { branches: [{ id: 'B-' + q.get('cp'), nombre: `Sucursal Andreani ${q.get('cp')}`, direccion: 'Dirección de ejemplo 123' }, { id: 'P-' + q.get('cp'), nombre: `Punto Andreani ${q.get('cp')}`, direccion: 'Avenida de ejemplo 456' }] };
+  if (path === '/api/shipping/branches') return { branches: [] };
   if (path === '/api/coupons/check') { const { subtotal } = priceCart(b.items); const c = findCoupon(b.code, subtotal); return { code: c.code, kind: c.kind, value: c.value, discount: couponDiscount(c, subtotal) }; }
   if (path === '/api/checkout') return checkout(b);
   let m = path.match(/^\/api\/orders\/([^/]+)$/);
@@ -510,11 +510,11 @@ function checkout(b) {
   if (name.length < 3) errors.name = 'Escribí tu nombre y apellido.';
   if (!isEmail(email)) errors.email = 'Revisá el email.';
   if (digits(c.phone).length < 8) errors.phone = 'Dejanos un teléfono con código de área.';
-  if (digits(c.dni).length < 7) errors.dni = 'Andreani pide el DNI de quien recibe.';
+  if (digits(c.dni).length < 7) errors.dni = 'El correo pide el DNI de quien recibe.';
   if (!METHOD[ship.method]) errors.method = 'Elegí cómo querés recibir tu pedido.';
   const addr = { cp: digits(ship.cp).slice(0, 4), calle: ship.calle || '', numero: ship.numero || '', piso: ship.piso || '', depto: ship.depto || '', localidad: ship.localidad || '', provincia: ship.provincia || '', referencia: ship.referencia || '' };
-  if (ship.method === 'andreani_domicilio' && (!addr.calle || !addr.numero || !addr.localidad)) errors.calle = 'Completá la dirección.';
-  if (ship.method === 'andreani_sucursal' && !ship.branch) errors.branch = 'Elegí la sucursal donde retirás.';
+  if (ship.method === 'correo_domicilio' && (!addr.calle || !addr.numero || !addr.localidad)) errors.calle = 'Completá la dirección.';
+  if (ship.method === 'correo_sucursal' && !ship.branch) errors.branch = 'Elegí la sucursal donde retirás.';
   if (Object.keys(errors).length) fail(422, 'Revisá los datos marcados.', { errors });
   const { items, subtotal } = priceCart(b.items);
   const coupon = b.coupon ? findCoupon(b.coupon, subtotal) : null;
@@ -569,22 +569,15 @@ function adminRoute(method, path, q, b, raw) {
     const act = m[2];
     if (act === 'status') setStatus(o, b.status, me.email);
     else if (act === 'note') o.internal_note = String(b.note || '');
-    else if (act === 'shipment') {
-      if (!o.shipping_method.startsWith('andreani')) fail(400, 'Este pedido es para retirar en el local.');
-      if (o.andreani_number) fail(400, `Este pedido ya tiene envío: ${o.andreani_number}.`);
-      if (!['paid', 'preparing'].includes(o.status)) fail(400, 'Solo se puede crear el envío de pedidos pagados.');
-      o.andreani_number = 'MOCK' + String(Date.now()).slice(-9); o.status = 'preparing';
-      event(S, o, 'shipping', `Envío Andreani creado: ${o.andreani_number} (prueba)`);
-    } else if (act === 'tracking') {
-      if (!o.andreani_number) fail(400, 'Este pedido todavía no tiene envío de Andreani.');
-      if (!o.tracking_events.length) o.tracking_events = [{ fecha: sqlDate(), estado: 'Envío creado (prueba)', sucursal: '' }];
-      o.tracking_status = o.tracking_events.at(-1).estado;
+    else if (act === 'tracking') {
+      o.andreani_number = String(b.number || '').toUpperCase().replace(/[\s.-]/g, '');
+      event(S, o, 'shipping', `Número de seguimiento: ${o.andreani_number}`);
     } else if (act === 'refund') { onlyAdmin(); setStatus(o, 'refunded', me.email); event(S, o, 'payment', 'Devolución total (prueba)'); }
     else if (act === 'sync-payment') { /* sin cambios en la vista previa */ }
     else if (act) fail(404, 'No existe esa ruta.');
     const cust = S.customers.find((c) => c.id === o.customer_id);
     return { ...o, statusLabel: STATUS[o.status], methodLabel: METHOD[o.shipping_method], paymentLabel: PAY[o.payment_status] || o.payment_status,
-      trackingUrl: o.andreani_number ? `https://www.andreani.com/#!/informacionEnvio/${o.andreani_number}` : '', customerOrders: S.orders.filter((x) => x.customer_id === o.customer_id).length, customer_id: cust?.id };
+      trackingUrl: o.andreani_number ? 'https://www.correoargentino.com.ar/formularios/e-commerce' : '', customerOrders: S.orders.filter((x) => x.customer_id === o.customer_id).length, customer_id: cust?.id };
   }
   // Productos
   const prodRow = (p) => {
@@ -678,10 +671,11 @@ function adminRoute(method, path, q, b, raw) {
   if (path === '/settings') {
     onlyAdmin();
     if (method === 'PUT') { for (const k of ['store', 'shipping', 'checkout', 'payments']) if (b[k]) S.settings[k] = { ...S.settings[k], ...b[k] }; return { ok: true }; }
-    return { ...structuredClone(S.settings), integrations: { publicUrl: 'https://www.samadhistyle.com.ar', webhookUrl: 'https://www.samadhistyle.com.ar/api/webhooks/mercadopago', mercadopago: 'prueba', webhookSecret: false, mpKeys: { accessToken: { set: false }, webhookSecret: { set: false } }, andreani: 'prueba', andreaniContratos: { domicilio: false, sucursal: false }, email: 'sin configurar', sessionSecret: true } };
+    return { ...structuredClone(S.settings), integrations: { publicUrl: 'https://www.samadhistyle.com.ar', webhookUrl: 'https://www.samadhistyle.com.ar/api/webhooks/mercadopago', mercadopago: 'prueba', webhookSecret: false, mpKeys: { accessToken: { set: false }, webhookSecret: { set: false } }, correo: { connected: false, apiUser: '', customerId: '', tarifasDesde: TARIFAS_DESDE }, email: 'sin configurar', sessionSecret: true } };
   }
   if (path === '/integrations/mercadopago') { onlyAdmin(); fail(400, 'En la vista previa no se guardan claves.'); }
-  if (path === '/integrations/andreani/test') { onlyAdmin(); return { ok: true, ...shippingOptions(digits(b.cp), [], 0, null).options[0], mock: true }; }
+  if (path === '/integrations/correo') { onlyAdmin(); fail(400, 'En la vista previa no se guardan claves.'); }
+  if (path === '/integrations/correo/test') { onlyAdmin(); const cp = digits(b.cp).slice(0, 4), p = paquete([{ qty: 1, unit_price: 50000 }]); try { return { domicilio: tarifa({ cp, kind: 'domicilio', paquete: p }), sucursal: tarifa({ cp, kind: 'sucursal', paquete: p }), source: 'tabla' }; } catch (e) { fail(400, e.message); } }
   if (path === '/webhooks') { onlyAdmin(); return S.webhooks.slice(0, 60); }
   if (path === '/import') { onlyAdmin(); fail(400, 'En la vista previa no se importan archivos. En la tienda publicada, este paso actualiza el catálogo desde el CSV de Tiendanube.'); }
   if (path === '/uploads') { if (!raw) fail(400, 'Subí una foto.'); return { url: URL.createObjectURL(raw) }; }

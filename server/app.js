@@ -56,7 +56,7 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'El archivo es demasiado grande.' });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'No pudimos leer los datos enviados.' });
   console.error(err);
-  res.status(500).json({ error: err.message?.startsWith('Andreani') || err.message?.startsWith('Mercado Pago') ? err.message : 'Algo salió mal. Probá de nuevo en un momento.' });
+  res.status(500).json({ error: err.message?.startsWith('Correo Argentino') || err.message?.startsWith('Mercado Pago') ? err.message : 'Algo salió mal. Probá de nuevo en un momento.' });
 });
 
 // Primer arranque: si la base está vacía, carga el catálogo que viene en data/import.

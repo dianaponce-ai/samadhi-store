@@ -127,7 +127,7 @@ function route() {
 
 const STATUS = { pending_payment: 'Esperando pago', paid: 'Pagado', preparing: 'En preparación', ready_pickup: 'Listo para retirar', shipped: 'Despachado', delivered: 'Entregado', cancelled: 'Cancelado', refunded: 'Devuelto' };
 const pill = (s) => `<span class="pill s-${s}">${STATUS[s] || s}</span>`;
-const METHOD = { andreani_domicilio: 'Andreani · domicilio', andreani_sucursal: 'Andreani · sucursal', retiro: 'Retiro' };
+const METHOD = { correo_domicilio: 'Correo · domicilio', correo_sucursal: 'Correo · sucursal', andreani_domicilio: 'Correo · domicilio', andreani_sucursal: 'Correo · sucursal', retiro: 'Retiro' };
 
 // Confirmación en la página (el panel no usa ventanas emergentes).
 function confirmInline(anchor, message, onYes, yesLabel = 'Confirmar') {
@@ -207,9 +207,10 @@ const NEXT = {
 async function viewOrder(id) {
   const o = await api('/orders/' + id);
   const a = o.shipping_address;
-  const isAndreani = o.shipping_method.startsWith('andreani');
+  const isDelivery = o.shipping_method !== 'retiro', isBranch = o.shipping_method.endsWith('_sucursal');
+  const toShip = isDelivery && ['paid', 'preparing'].includes(o.status);
   const next = [...NEXT[o.status]];
-  if (o.status === 'preparing' || o.status === 'paid') next.push(isAndreani ? ['shipped', 'Marcar despachado'] : ['ready_pickup', 'Listo para retirar']);
+  if (o.status === 'preparing' || o.status === 'paid') next.push(isDelivery ? ['shipped', 'Marcar despachado'] : ['ready_pickup', 'Listo para retirar']);
   $('#view').innerHTML = `
     <div class="page-head"><div><a class="small linkish" href="#pedidos">← Pedidos</a><h1 style="margin-top:8px">${esc(o.number)}</h1><div class="sub">${date(o.created_at)} · ${pill(o.status)}</div></div>
       <div class="actions" id="stActions">${next.map(([s, l]) => `<button class="btn ${s === 'cancelled' ? 'danger' : 'primary'}" data-set="${s}">${l}</button>`).join('')}</div></div>
@@ -223,15 +224,17 @@ async function viewOrder(id) {
           <tr><td></td><td colspan="2"><b>Total</b></td><td class="r n"><b>${fmt(o.total)}</b></td></tr></table></div>
         <div class="card"><h2>Envío</h2>
           <dl class="kv"><dt>Entrega</dt><dd>${esc(o.methodLabel)}</dd>
-          ${o.shipping_method === 'andreani_domicilio' ? `<dt>Dirección</dt><dd>${esc(`${a.calle} ${a.numero}${a.piso ? ', piso ' + a.piso : ''}${a.depto ? ' ' + a.depto : ''}`)}<br>${esc(`${a.cp} ${a.localidad}, ${a.provincia}`)}${a.referencia ? `<br><span class="muted">${esc(a.referencia)}</span>` : ''}</dd>` : ''}
-          ${o.shipping_method === 'andreani_sucursal' ? `<dt>Sucursal</dt><dd>${esc(o.shipping_branch)} · CP ${esc(a.cp)}</dd>` : ''}
-          ${o.andreani_number ? `<dt>N.º Andreani</dt><dd><b>${esc(o.andreani_number)}</b> · <a class="linkish" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">seguimiento</a></dd>` : ''}
+          ${isDelivery && !isBranch ? `<dt>Dirección</dt><dd>${esc(`${a.calle} ${a.numero}${a.piso ? ', piso ' + a.piso : ''}${a.depto ? ' ' + a.depto : ''}`)}<br>${esc(`${a.cp} ${a.localidad}, ${a.provincia}`)}${a.referencia ? `<br><span class="muted">${esc(a.referencia)}</span>` : ''}</dd>` : ''}
+          ${isBranch ? `<dt>Sucursal</dt><dd>${esc(o.shipping_branch)} · CP ${esc(a.cp)}</dd>` : ''}
+          ${o.andreani_number ? `<dt>Seguimiento</dt><dd><b>${esc(o.andreani_number)}</b> · <a class="linkish" href="${esc(o.trackingUrl)}" target="_blank" rel="noopener">ver en Correo Argentino</a></dd>` : ''}
           ${o.tracking_status ? `<dt>Último estado</dt><dd>${esc(o.tracking_status)}</dd>` : ''}</dl>
-          ${isAndreani ? `<div class="actions" style="margin-top:14px">
-            ${!o.andreani_number ? `<button class="btn primary" id="mkShip" ${['paid', 'preparing'].includes(o.status) ? '' : 'disabled'}>Crear envío en Andreani</button>${['paid', 'preparing'].includes(o.status) ? '' : '<span class="small muted">Se habilita cuando el pedido está pagado.</span>'}` : `
-              <a class="btn primary" href="/api/admin/orders/${o.id}/label" target="_blank" rel="noopener">Imprimir etiqueta</a>
-              <button class="btn" id="trk">Actualizar seguimiento</button>`}
-          </div>` : ''}
+          ${isDelivery ? `<div class="actions" style="margin-top:14px">
+              <a class="btn ${toShip ? 'primary' : ''}" href="/api/admin/orders/${o.id}/label" target="_blank" rel="noopener">Imprimir rótulo</a>
+              ${toShip && o.micorreo?.connected && !o.micorreo_at ? '<button class="btn" id="mkShip">Cargar en MiCorreo</button>' : ''}
+              ${toShip ? `<a class="btn" href="${esc(o.micorreo?.web || '')}" target="_blank" rel="noopener">Abrir MiCorreo</a>` : ''}</div>
+            ${toShip ? `<p class="small muted" style="margin:10px 0 0">${o.micorreo_at ? 'Ya está cargado en MiCorreo. Pagalo ahí y bajá el rótulo con código de barras.' : 'Si pagás el envío en MiCorreo, pegá en la bolsa el rótulo con código de barras que te da MiCorreo: es el que aceptan en la sucursal.'}</p>` : ''}
+            <label class="fl" style="margin-top:12px"><span>Número de seguimiento</span><span class="copyrow"><input id="trkNum" value="${esc(o.andreani_number)}" autocomplete="off" placeholder="El que te da Correo Argentino"><button class="btn sm" id="trk">Guardar</button></span>
+              ${toShip && !o.andreani_number ? '<span class="help">Guardalo antes de marcar el pedido como despachado: así le llega por email a la clienta.</span>' : ''}</label>` : ''}
           ${o.tracking_events.length ? `<ul class="timeline" style="margin-top:14px">${o.tracking_events.slice().reverse().map((e) => `<li><span class="small muted">${esc(String(e.fecha).replace('T', ' ').slice(0, 16))}</span><span>${esc(e.estado)}${e.sucursal ? ` · ${esc(e.sucursal)}` : ''}</span></li>`).join('')}</ul>` : ''}
         </div>
         <div class="card"><h2>Historial</h2><ul class="timeline">${o.events.map((e) => `<li><span class="small muted">${date(e.at)}</span><span class="k-${e.kind}">${esc(e.message)}</span></li>`).join('')}</ul></div>
@@ -252,8 +255,8 @@ async function viewOrder(id) {
     const go = () => act(b, () => api(`/orders/${id}/status`, { method: 'POST', body: { status: b.dataset.set } }), 'Pedido actualizado');
     if (b.dataset.set === 'cancelled') confirmInline(b, 'El pedido se cancela y, si había descontado stock, se repone.', go, 'Cancelar pedido'); else go();
   }));
-  $('#mkShip')?.addEventListener('click', (e) => act(e.target, () => api(`/orders/${id}/shipment`, { method: 'POST' }), 'Envío creado en Andreani'));
-  $('#trk')?.addEventListener('click', (e) => act(e.target, () => api(`/orders/${id}/tracking`, { method: 'POST' }), 'Seguimiento actualizado'));
+  $('#mkShip')?.addEventListener('click', (e) => act(e.target, () => api(`/orders/${id}/shipment`, { method: 'POST' }), 'Envío cargado en MiCorreo'));
+  $('#trk')?.addEventListener('click', (e) => act(e.target, () => api(`/orders/${id}/tracking`, { method: 'POST', body: { number: $('#trkNum').value } }), 'Número guardado'));
   $('#syncPay')?.addEventListener('click', (e) => act(e.target, () => api(`/orders/${id}/sync-payment`, { method: 'POST' }), 'Pago consultado'));
   $('#saveNote').onclick = (e) => act(e.target, () => api(`/orders/${id}/note`, { method: 'POST', body: { note: $('#note').value } }), 'Nota guardada');
   $('#refund')?.addEventListener('click', (e) => confirmInline(e.target, `Se devuelven ${fmt(o.total)} por Mercado Pago y el stock vuelve a la tienda.`, () => act(e.target, () => api(`/orders/${id}/refund`, { method: 'POST', body: {} }), 'Devolución pedida'), 'Devolver'));
@@ -357,7 +360,7 @@ async function viewProduct(id) {
           <label class="check"><input type="checkbox" id="p-free" ${p.free_shipping ? 'checked' : ''}> Envío sin cargo</label>
         </div>
         <div class="card"><h2>Categorías</h2><div class="chips">${cats.map((c) => `<label><input type="checkbox" value="${c.id}" data-cat ${p.categories.includes(c.id) ? 'checked' : ''}>${esc(c.name)}</label>`).join('')}</div></div>
-        <div class="card form"><h2>Paquete para Andreani</h2><div class="row">
+        <div class="card form"><h2>Paquete para el envío</h2><div class="row">
           <label class="fl"><span>Peso (kg)</span><input id="p-w" type="number" step="0.05" value="${p.weight_kg}"></label><label class="fl"><span>Alto (cm)</span><input id="p-h" type="number" value="${p.height_cm}"></label>
           <label class="fl"><span>Ancho (cm)</span><input id="p-wi" type="number" value="${p.width_cm}"></label><label class="fl"><span>Largo (cm)</span><input id="p-d" type="number" value="${p.depth_cm}"></label></div></div>
         <div class="card form"><h2>Buscadores</h2><label class="fl"><span>Dirección (URL)</span><input id="p-slug" value="${esc(p.slug)}" placeholder="se arma con el nombre"></label>
@@ -617,10 +620,10 @@ async function viewSettings(part = 'tienda') {
   const s = await api('/settings');
   const I = s.integrations, st = s.store, sh = s.shipping, ck = s.checkout, pm = s.payments;
   const stat = (v, okWord = 'conectado') => (v === okWord || v === true ? `<span class="pill s-delivered">${v === true ? 'listo' : v}</span>` : `<span class="pill s-pending_payment">${v === false ? 'falta' : v}</span>`);
-  const K = I.mpKeys;
+  const K = I.mpKeys, C = I.correo;
   const keyField = (id, label, k, help) => `<label class="fl"><span>${label}</span><input type="password" id="${id}" autocomplete="new-password" spellcheck="false" placeholder="${k.set ? `Cargada · termina en ${esc(k.last4)}` : 'Pegala acá'}"><span class="help">${k.unreadable ? 'La clave guardada ya no se puede leer: pegala de nuevo. ' : ''}${help}</span></label>`;
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1>${{ tienda: 'Datos de la tienda', envios: 'Envíos', pagos: 'Pagos' }[part]}</h1><div class="sub">${{ tienda: 'Nombre, contacto, checkout y estado técnico.', envios: 'Formas de entrega, Andreani y origen de los envíos.', pagos: 'Mercado Pago, transferencia y avisos de pago.' }[part]}</div></div><div class="actions"><button class="btn primary" id="saveSet">Guardar cambios</button></div></div>
+    <div class="page-head"><div><h1>${{ tienda: 'Datos de la tienda', envios: 'Envíos', pagos: 'Pagos' }[part]}</h1><div class="sub">${{ tienda: 'Nombre, contacto, checkout y estado técnico.', envios: 'Formas de entrega, Correo Argentino y remitente.', pagos: 'Mercado Pago, transferencia y avisos de pago.' }[part]}</div></div><div class="actions"><button class="btn primary" id="saveSet">Guardar cambios</button></div></div>
     <div class="grid g2" id="setGrid">
       <div class="card form" data-part="tienda"><h2>Tienda</h2>
         <label class="fl"><span>Nombre</span><input data-s="store.name" value="${esc(st.name)}"></label>
@@ -640,9 +643,19 @@ async function viewSettings(part = 'tienda') {
         ${[K.accessToken, K.webhookSecret].some((k) => k.from === 'panel' || k.unreadable) ? '<div><button class="btn sm" id="clearMp">Quitar las claves</button></div>' : ''}
         <div class="notice" id="mpErr" hidden></div>
       </div>
-      <div class="card form" data-part="envios"><h2>Andreani</h2>
-        <dl class="kv"><dt>Conexión</dt><dd>${stat(I.andreani)}${I.andreani === 'prueba' ? '<div class="small muted">Completá las credenciales ANDREANI_* en las variables del servidor. Mientras tanto se cotiza con una tabla de prueba.</div>' : `<div class="small muted">Contrato domicilio: ${I.andreaniContratos.domicilio ? 'sí' : 'falta'} · sucursal: ${I.andreaniContratos.sucursal ? 'sí' : 'falta'}</div>`}
-            <div class="copyrow" style="margin-top:6px"><input id="tcp" placeholder="CP" value="1425" style="max-width:90px"><button class="btn sm" id="testAnd">Probar cotización</button></div><div class="small" id="testRes"></div></dd></dl>
+      <div class="card form" data-part="envios"><h2>Correo Argentino</h2>
+        <dl class="kv"><dt>Tarifas</dt><dd>${C.connected ? '<span class="pill s-delivered">en vivo</span><div class="small muted">Se consultan en MiCorreo con cada código postal.</div>' : `<span class="pill s-paid">lista de precios</span><div class="small muted">Paq.ar Clásico, precios desde el ${C.tarifasDesde.split('-').reverse().join('/')}. Con las claves de abajo se consultan en vivo.</div>`}
+            <div class="copyrow" style="margin-top:6px"><input id="tcp" placeholder="CP" value="1425" inputmode="numeric" maxlength="4" style="max-width:90px"><button class="btn sm" id="testCorreo">Probar</button></div><div class="small" id="testRes" role="status"></div></dd></dl>
+        ${C.connected ? '' : `<label class="fl"><span>Ajuste de la lista (%)</span><input type="number" step="0.1" min="-50" max="300" data-s="shipping.correoAjuste" value="${sh.correoAjuste}"><span class="help">Cuando Correo Argentino aumente, poné acá el porcentaje. 0 = precio de lista.</span></label>`}
+        <h2 style="margin-top:8px">Claves de MiCorreo</h2>
+        <p class="small muted" style="margin:0">El usuario y la contraseña de la API los da Correo Argentino a pedido. No son los mismos con los que entrás a la web.</p>
+        <div class="row"><label class="fl"><span>Usuario de la API</span><input id="caUser" autocomplete="off" spellcheck="false" value="${esc(C.apiUser)}"></label>
+          <label class="fl"><span>Contraseña de la API</span><input type="password" id="caPass" autocomplete="new-password" placeholder="${C.connected ? 'Cargada' : ''}"></label></div>
+        <label class="fl"><span>Número de cliente de MiCorreo</span><input id="caCustomer" inputmode="numeric" autocomplete="off" value="${esc(C.customerId)}"><span class="help">Si no lo sabés, dejalo vacío y completá los dos campos de abajo: se usan una sola vez para buscarlo y no se guardan.</span></label>
+        <div class="row"><label class="fl"><span>Email de MiCorreo</span><input id="caEmail" type="email" autocomplete="off"></label><label class="fl"><span>Contraseña de MiCorreo</span><input type="password" id="caWebPass" autocomplete="new-password"></label></div>
+        ${C.unreadable ? '<div class="notice">La contraseña guardada ya no se puede leer: cargala de nuevo.</div>' : ''}
+        ${C.savedAt ? `<p class="small muted" style="margin:0">Se guarda cifrada. Último cambio: ${date(C.savedAt)} (${esc(C.savedBy)}).</p><div><button class="btn sm" id="clearCorreo">Quitar las claves</button></div>` : ''}
+        <div class="notice" id="caErr" hidden></div>
       </div>
       <div class="card form" data-part="tienda"><h2>Estado técnico</h2>
         <dl class="kv"><dt>Envío de emails</dt><dd>${stat(I.email)}</dd>
@@ -650,14 +663,14 @@ async function viewSettings(part = 'tienda') {
           <dt>Medición</dt><dd><a class="linkish" href="#medicion">Google Analytics y Tag Manager →</a></dd></dl>
       </div>
       <div class="card form" data-part="envios"><h2>Envíos</h2>
-        <label class="check"><input type="checkbox" data-s="shipping.andreaniDomicilio" ${sh.andreaniDomicilio ? 'checked' : ''}> Andreani a domicilio</label>
-        <label class="check"><input type="checkbox" data-s="shipping.andreaniSucursal" ${sh.andreaniSucursal ? 'checked' : ''}> Andreani a sucursal</label>
+        <label class="check"><input type="checkbox" data-s="shipping.correoDomicilio" ${sh.correoDomicilio ? 'checked' : ''}> Correo Argentino a domicilio</label>
+        <label class="check"><input type="checkbox" data-s="shipping.correoSucursal" ${sh.correoSucursal ? 'checked' : ''}> Correo Argentino a sucursal</label>${C.connected ? '' : '<span class="help small muted">La opción a sucursal aparece en la tienda cuando están cargadas las claves de MiCorreo, que traen la lista de sucursales.</span>'}
         <label class="check"><input type="checkbox" data-s="shipping.pickupEnabled" ${sh.pickupEnabled ? 'checked' : ''}> Retiro en el local</label>
         <div class="row"><label class="fl"><span>Dirección de retiro</span><input data-s="shipping.pickupAddress" value="${esc(sh.pickupAddress)}"></label><label class="fl"><span>Horario</span><input data-s="shipping.pickupHours" value="${esc(sh.pickupHours)}"></label></div>
         <div class="row"><label class="fl"><span>Envío sin cargo desde ($)</span><input type="number" min="0" data-s="shipping.freeShippingFrom" value="${sh.freeShippingFrom}"><span class="help">0 = nunca</span></label>
           <label class="fl"><span>Recargo por embalaje ($)</span><input type="number" min="0" data-s="shipping.extraHandling" value="${sh.extraHandling}"></label></div>
       </div>
-      <div class="card form" data-part="envios"><h2>Origen de los envíos (Andreani)</h2>
+      <div class="card form" data-part="envios"><h2>Remitente</h2><p class="small muted" style="margin:0">Sale impreso en el rótulo.</p>
         <div class="row"><label class="fl"><span>Calle</span><input data-s="shipping.origin.calle" value="${esc(sh.origin.calle)}"></label><label class="fl"><span>Altura</span><input data-s="shipping.origin.numero" value="${esc(sh.origin.numero)}"></label></div>
         <div class="row"><label class="fl"><span>Código postal</span><input data-s="shipping.origin.codigoPostal" value="${esc(sh.origin.codigoPostal)}"></label><label class="fl"><span>Localidad</span><input data-s="shipping.origin.localidad" value="${esc(sh.origin.localidad)}"></label></div>
         <div class="row"><label class="fl"><span>Remitente</span><input data-s="shipping.sender.nombreCompleto" value="${esc(sh.sender.nombreCompleto)}"></label><label class="fl"><span>CUIT</span><input data-s="shipping.sender.documentoNumero" value="${esc(sh.sender.documentoNumero)}"></label></div>
@@ -674,7 +687,7 @@ async function viewSettings(part = 'tienda') {
         ${pm.transferEnabled && !(pm.bankCbu || pm.bankAlias) ? '<div class="notice">Cargá el CBU o el alias: es lo que ve la clienta después de comprar con transferencia.</div>' : ''}
       </div>
       <div class="card form" data-part="tienda"><h2>Checkout</h2>
-        <label class="check"><input type="checkbox" data-s="checkout.requireDni" ${ck.requireDni ? 'checked' : ''}> Pedir DNI (Andreani lo necesita)</label>
+        <label class="check"><input type="checkbox" data-s="checkout.requireDni" ${ck.requireDni ? 'checked' : ''}> Pedir DNI (sale en el rótulo del envío)</label>
         <div class="row"><label class="fl"><span>Prefijo de pedido</span><input data-s="checkout.orderPrefix" value="${esc(ck.orderPrefix)}"></label><label class="fl"><span>Próximo número</span><input type="number" data-s="checkout.nextOrderNumber" value="${ck.nextOrderNumber}"></label></div>
       </div>
       <div class="card" data-part="pagos"><h2>Últimos avisos de Mercado Pago</h2><div id="whlog" class="small muted">Cargando…</div></div>
@@ -682,7 +695,11 @@ async function viewSettings(part = 'tienda') {
   $$('#setGrid [data-part]').forEach((c) => { if (c.dataset.part !== part) c.outerHTML = ''; });
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
   on('#copyWh', async () => { try { await navigator.clipboard.writeText($('#wh').value); toast('Dirección copiada'); } catch { $('#wh').select(); } });
-  on('#testAnd', async (e) => { e.target.disabled = true; try { const r = await api('/integrations/andreani/test', { method: 'POST', body: { cp: $('#tcp').value } }); $('#testRes').textContent = `Domicilio: ${fmt(r.cost)}${r.mock ? ' (tabla de prueba)' : ''}`; } catch (err) { $('#testRes').textContent = err.message; } e.target.disabled = false; });
+  on('#testCorreo', async (e) => { e.target.disabled = true; try { const r = await api('/integrations/correo/test', { method: 'POST', body: { cp: $('#tcp').value } }); $('#testRes').textContent = `Una prenda: ${fmt(r.domicilio)} a domicilio${r.sucursal ? `, ${fmt(r.sucursal)} a sucursal` : ''} (${r.source === 'micorreo' ? 'en vivo' : 'lista de precios'})`; } catch (err) { $('#testRes').textContent = err.message; } e.target.disabled = false; });
+  on('#clearCorreo', async () => {
+    if (!confirm('¿Quitar las claves de MiCorreo? La tienda vuelve a cotizar con la lista de precios.')) return;
+    try { await api('/integrations/correo', { method: 'DELETE' }); toast('Claves quitadas'); viewSettings(part); } catch (err) { toast(err.message, true); }
+  });
   on('#clearMp', async () => {
     if (!confirm('¿Quitar las claves de Mercado Pago? La tienda deja de cobrar hasta que cargues otras.')) return;
     try { await api('/integrations/mercadopago', { method: 'DELETE' }); toast('Claves quitadas'); viewSettings(part); } catch (err) { toast(err.message, true); }
@@ -706,6 +723,13 @@ async function viewSettings(part = 'tienda') {
         $('#mpErr').hidden = true;
         try { await api('/integrations/mercadopago', { method: 'PUT', body: keys }); } catch (err) { $('#mpErr').textContent = err.message; $('#mpErr').hidden = false; throw err; }
         toast('Claves de Mercado Pago guardadas');
+        return viewSettings(part);
+      }
+      const ca = { apiUser: $('#caUser')?.value.trim(), apiPassword: $('#caPass')?.value.trim(), customerId: $('#caCustomer')?.value.trim(), email: $('#caEmail')?.value.trim(), password: $('#caWebPass')?.value };
+      if (ca.apiPassword || (ca.apiUser || '') !== (C.apiUser || '') || (ca.customerId || '') !== (C.customerId || '') || ca.password) {
+        $('#caErr').hidden = true;
+        try { await api('/integrations/correo', { method: 'PUT', body: ca }); } catch (err) { $('#caErr').textContent = err.message; $('#caErr').hidden = false; throw err; }
+        toast('Claves de MiCorreo guardadas');
         return viewSettings(part);
       }
       toast('Configuración guardada');

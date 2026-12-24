@@ -159,7 +159,7 @@ export const TEMPLATES = {
     html: (c) => layout(c, { preheader: 'Ya estamos preparando tu pedido.', title: 'Gracias por ser parte de esta historia.', body:
       p(`Hola ${first(c.name)}, tu pago se acreditó y ya estamos preparando tu pedido <b>${e(c.order.number)}</b> con mucho cuidado.`) +
       items(c, c.order.items) + totals(c.order) +
-      p(c.order.shippingMethod === 'retiro' ? 'Te avisamos cuando esté listo para retirar.' : 'Te avisamos cuando lo despachemos con Andreani, con el número de seguimiento.') +
+      p(c.order.shippingMethod === 'retiro' ? 'Te avisamos cuando esté listo para retirar.' : 'Te avisamos cuando lo despachemos por Correo Argentino, con el número de seguimiento.') +
       button(c.links.order, 'Ver mi pedido') }),
   },
   payment_rejected: {
@@ -177,10 +177,10 @@ export const TEMPLATES = {
       items(c, c.order.items, { prices: false }) }),
   },
   order_shipped: {
-    label: 'Pedido despachado', group: 'envio', to: 'Clienta', when: 'Cuando el pedido sale con Andreani.',
+    label: 'Pedido despachado', group: 'envio', to: 'Clienta', when: 'Cuando el pedido sale por Correo Argentino, si tiene número de seguimiento.',
     subject: (c) => `Tu pedido ${c.order.number} está en camino`,
-    html: (c) => layout(c, { preheader: `Seguimiento Andreani ${c.tracking.number}.`, title: 'Tu pedido ya salió.', body:
-      p(`Hola ${first(c.name)}, despachamos tu pedido <b>${e(c.order.number)}</b> con Andreani.`) +
+    html: (c) => layout(c, { preheader: `Seguimiento de Correo Argentino ${c.tracking.number}.`, title: 'Tu pedido ya salió.', body:
+      p(`Hola ${first(c.name)}, despachamos tu pedido <b>${e(c.order.number)}</b> por Correo Argentino.`) +
       box(`Número de envío: <b>${e(c.tracking.number)}</b><br>${e(c.order.shippingLabel)}`) +
       button(c.tracking.url, 'Seguir mi envío') + items(c, c.order.items, { prices: false }) }),
   },
@@ -294,12 +294,12 @@ export const GROUPS = { cuenta: 'Cuenta', pedido: 'Pedidos', pago: 'Pagos', envi
 export function sampleContext(store, sample = {}) {
   const items = sample.items || [{ name: 'Vestido Ranya', variant_label: 'Negro · Talle M', qty: 1, unit_price: 125000, image: '' }];
   const subtotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
-  const order = { number: 'S-1042', subtotal, discount: 0, shippingCost: 6200, total: subtotal + 6200, shippingLabel: 'Andreani a domicilio', shippingMethod: 'andreani_domicilio', items, customerName: 'Lucía Fernández', email: 'lucia@ejemplo.com', phone: '221 555 0000', paymentMethod: 'mercadopago' };
+  const order = { number: 'S-1042', subtotal, discount: 0, shippingCost: 10062, total: subtotal + 10062, shippingLabel: 'Correo Argentino a domicilio', shippingMethod: 'correo_domicilio', items, customerName: 'Lucía Fernández', email: 'lucia@ejemplo.com', phone: '221 555 0000', paymentMethod: 'mercadopago' };
   return {
     store, name: 'Lucía Fernández', order, reason: 'porque no se registró el pago a tiempo',
     links: { tryon: store.url, order: `${store.url}/pedido.html`, shop: store.url, cart: `${store.url}/?carrito=ejemplo`, reset: `${store.url}/?reset=ejemplo`, unsubscribe: `${store.url}/api/email/baja`, panel: `${store.url}/admin/` },
     transfer: { holder: 'Samadhi Style', bank: 'Banco', cbu: '0000000000000000000000', alias: 'SAMADHI.STYLE', hours: 48, discount: 10 },
-    tracking: { number: '360000123456789', url: 'https://www.andreani.com/' },
+    tracking: { number: '360000123456789', url: 'https://www.correoargentino.com.ar/formularios/e-commerce' },
     pickup: { address: 'Nuestro local', hours: 'Lunes a sábado de 10 a 19' },
     cart: { items, total: subtotal },
     tryon: { items: [{ name: 'Vestido Ranya', price: 125000, promo: null, image: '', url: '/' }, { name: 'Blazer Lola', price: 98000, promo: 88200, image: '', url: '/' }], coupon: { code: 'VOLVE-LUCIA', kind: 'percent', value: 10, ends_label: 'domingo 1 de noviembre' } },

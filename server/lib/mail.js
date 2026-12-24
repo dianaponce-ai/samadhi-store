@@ -87,7 +87,7 @@ export function staffRecipients() {
   return [...new Set([...(s.staffEmails || '').split(/[,;\s]+/), config.mail.storeNotify].filter((x) => x && x.includes('@')))];
 }
 
-const METHOD = { andreani_domicilio: 'Andreani a domicilio', andreani_sucursal: 'Andreani a sucursal', retiro: 'Retiro en el local' };
+const METHOD = { correo_domicilio: 'Correo Argentino a domicilio', correo_sucursal: 'Correo Argentino a sucursal', andreani_domicilio: 'Correo Argentino a domicilio', andreani_sucursal: 'Correo Argentino a sucursal', retiro: 'Retiro en el local' };
 export function orderCtx(order) {
   const items = all('SELECT name, variant_label, image, unit_price, qty FROM order_items WHERE order_id = ?', order.id)
     .map((i) => ({ ...i, image: (i.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp') }));

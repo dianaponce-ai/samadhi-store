@@ -5,7 +5,7 @@ import { mpKeys } from '../lib/mp-keys.js';
 import { publicCatalog, publicTracking } from '../lib/catalog.js';
 import { HttpError, digits } from '../lib/util.js';
 import * as orders from '../lib/orders.js';
-import * as andreani from '../integrations/andreani.js';
+import * as correo from '../integrations/correo.js';
 import { customerFrom, staffFrom, loginLimiter } from '../lib/auth.js';
 import { saveCart, cartByToken } from '../lib/carts.js';
 import { unsubscribeToken } from '../lib/mail.js';
@@ -42,7 +42,7 @@ store.post('/shipping/quote', wrap(async (req, res) => {
 store.get('/shipping/branches', wrap(async (req, res) => {
   const cp = digits(req.query.cp).slice(0, 4);
   if (cp.length !== 4) throw new HttpError(400, 'El código postal tiene 4 números.');
-  res.json({ branches: await andreani.branches(cp) });
+  res.json({ branches: await correo.branches(cp) });
 }));
 
 store.post('/coupons/check', (req, res) => {
@@ -131,15 +131,7 @@ store.get('/email/baja', (req, res) => {
 
 // ── Seguir mi pedido ──
 store.post('/track', loginLimiter, wrap(async (req, res) => {
-  let o = content.findOrder(req.body?.number, req.body?.email);
-  // Si ya salió con Andreani, actualizamos el recorrido (como mucho cada 20 minutos).
-  if (o.andreani_number && o.status === 'shipped') {
-    const last = get("SELECT at FROM order_events WHERE order_id = ? AND kind = 'tracking' ORDER BY id DESC LIMIT 1", o.id);
-    if (!last || Date.now() - Date.parse(last.at.replace(' ', 'T') + 'Z') > 20 * 60e3) {
-      try { await orders.refreshTracking(o.id); run("INSERT INTO order_events(order_id, kind, message) VALUES(?, 'tracking', 'Seguimiento consultado')", o.id); } catch (e) { console.error('[track]', e.message); }
-      o = get('SELECT * FROM orders WHERE id = ?', o.id);
-    }
-  }
+  const o = content.findOrder(req.body?.number, req.body?.email);
   res.json(content.trackInfo(o, orders.publicOrder));
 }));
 

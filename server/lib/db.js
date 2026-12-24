@@ -247,6 +247,7 @@ for (const [table, col, def] of [
   ['banners', 'video_url', "TEXT NOT NULL DEFAULT ''"],
   ['images', 'color', "TEXT NOT NULL DEFAULT ''"], // foto de un color puntual (vacío: foto general)
   ['orders', 'source', "TEXT NOT NULL DEFAULT ''"], // 'tiendanube': venta importada (no manda emails ni toca stock)
+  ['orders', 'micorreo_at', 'TEXT'], // cuándo se cargó el envío en MiCorreo
 ]) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
   if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
@@ -289,8 +290,9 @@ const DEFAULT_SETTINGS = {
     pickupAddress: '',
     pickupHours: '',
     freeShippingFrom: 0,
-    andreaniDomicilio: true,
-    andreaniSucursal: true,
+    correoDomicilio: true,
+    correoSucursal: true,
+    correoAjuste: 0, // % sobre la lista de precios de Correo Argentino
     extraHandling: 0,
     origin: { calle: '', numero: '', codigoPostal: '', localidad: '', region: 'AR-C', pais: 'Argentina' },
     sender: { nombreCompleto: 'Samadhi Style', email: '', documentoTipo: 'CUIT', documentoNumero: '', telefono: '' },

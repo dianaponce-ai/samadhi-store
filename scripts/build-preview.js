@@ -81,6 +81,10 @@ ${read('server/lib/track-core.js').replace(/^export /gm, '')}
 window.__TRACK = { buildTimeline };
 </script>
 <script type="module">
+${read('server/lib/correo-tarifas.js').replace(/^export /gm, '')}
+window.__CORREO = { TARIFAS_DESDE, paquete, tarifa };
+</script>
+<script type="module">
 ${read('preview/demo-api.js')}
 </script>
 <script type="module">

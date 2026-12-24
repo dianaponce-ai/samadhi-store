@@ -1,6 +1,6 @@
 # Samadhi Style · tienda online
 
-Tienda propia para **samadhistyle.com.ar**: vidriera con la identidad de Samadhi, panel de administración, cobros con **Mercado Pago** y envíos con **Andreani**. Viene cargada con el catálogo de Tiendanube al 21/12/2026 (140 prendas publicadas, 199 en total) y las fotos de cada producto.
+Tienda propia para **samadhistyle.com.ar**: vidriera con la identidad de Samadhi, panel de administración, cobros con **Mercado Pago** y envíos por **Correo Argentino**. Viene cargada con el catálogo de Tiendanube al 21/12/2026 (140 prendas publicadas, 199 en total) y las fotos de cada producto.
 
 ## Qué incluye
 
@@ -8,12 +8,12 @@ Tienda propia para **samadhistyle.com.ar**: vidriera con la identidad de Samadhi
 - Banners a pantalla completa que se recorren en vertical (flechas, números, teclado y gesto en el celular), con parallax en la foto al cambiar y al hacer scroll. Se editan desde el panel.
 - Categorías con foto, filtros por colección (SS'27 / AW'26), búsqueda, orden y "Sale".
 - Ficha con galería, colores y talles según el stock real de cada variante.
-- Bolsa y checkout: datos, cotización de Andreani por código postal (domicilio o sucursal), retiro en el local, cupones y pago con Mercado Pago.
+- Bolsa y checkout: datos, cálculo del envío por Correo Argentino con el código postal, retiro en el local, cupones y pago con Mercado Pago.
 - Página de pedido (`/pedido.html`) con el estado y el seguimiento del envío.
 
 **Panel** (`/admin`)
 - Resumen: ventas del día, 7 y 30 días, gráfico diario, más vendidos, variantes por agotarse y pedidos para despachar.
-- Pedidos: estados, búsqueda, planilla descargable, alta del envío en Andreani, etiqueta para imprimir, seguimiento, devoluciones por Mercado Pago y nota interna.
+- Pedidos: estados, búsqueda, planilla descargable, rótulo para imprimir, número de seguimiento, devoluciones por Mercado Pago y nota interna.
 - Productos: alta y edición con variantes, precio, promoción, stock, SKU, fotos (link o subida), categorías y medidas del paquete. Acciones en bloque (publicar, ocultar, destacar, aplicar % de descuento).
 - Stock y precios en planilla, categorías, clientes, cupones, banners, importación desde Tiendanube, configuración y usuarios del panel.
 
@@ -45,7 +45,7 @@ npm start
 
 Abrí http://localhost:3000 para la tienda y http://localhost:3000/admin para el panel.
 
-Sin credenciales, todo funciona en **modo prueba**: Andreani cotiza con una tabla de ejemplo y el pago se reemplaza por una pantalla de "pago simulado". Así podés recorrer una compra entera y despacharla desde el panel sin cobrar nada.
+Sin credenciales, todo funciona en **modo prueba**: el envío se calcula con la lista de precios de Correo Argentino y el pago se reemplaza por una pantalla de "pago simulado". Así podés recorrer una compra entera y despacharla desde el panel sin cobrar nada.
 
 Para recorrer la tienda con cada rol, creá los usuarios de prueba:
 
@@ -69,15 +69,14 @@ npm run demo-users
 2. En la misma aplicación, en **Webhooks**, pegá la dirección que te muestra el panel en *Configuración → Pagos* (es `https://tu-dominio/api/webhooks/mercadopago`), elegí el evento **Pagos** y copiá la **clave secreta**.
 3. Pegá las dos en *Configuración → Pagos* y guardá: tiene que decir "conectado" y el nombre de tu cuenta. Se guardan cifradas en la base (con `SESSION_SECRET` o la dirección de la base; si cambian las dos, hay que cargarlas de nuevo). También se pueden poner en `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`; las del panel tienen prioridad.
 
-## Conectar Andreani
+## Envíos con Correo Argentino
 
-1. Pedile a tu ejecutivo de cuenta de Andreani el **usuario y contraseña de la API**, tu **número de cliente** y los **contratos** de envío a domicilio y a sucursal. Completalos en `ANDREANI_*`.
-2. En el panel, *Configuración → Origen de los envíos*, cargá la dirección desde donde despachás y los datos del remitente (Andreani los pide en cada alta).
-3. Usá **Probar cotización** para confirmar que responde.
+La tienda calcula el envío con el código postal de la clienta y el peso de las prendas (el mayor entre el real y el volumétrico, cm³ / 6000). Hay dos formas:
 
-Para despachar: en el pedido pagado tocá **Crear envío en Andreani**, después **Imprimir etiqueta** y, cuando lo entregues, **Marcar despachado** (le llega el mail con el seguimiento a la clienta).
+- **Sin claves:** usa la lista de precios de Paq.ar Clásico que está en `server/lib/correo-tarifas.js`. Cuando Correo Argentino aumente, poné el porcentaje en *Configuración → Envíos → Ajuste de la lista*.
+- **Con las claves de MiCorreo:** consulta el precio en vivo, ofrece también el envío a sucursal y deja cargar el envío en MiCorreo desde el pedido. Las claves de la API las da Correo Argentino a pedido y se cargan en *Configuración → Envíos*; se comprueban antes de guardar y quedan cifradas. Si MiCorreo no responde, la tienda usa la lista de precios.
 
-> Si Andreani te dio credenciales del entorno de pruebas, poné `ANDREANI_ENV=qa` mientras probás.
+Para despachar, en el pedido: **Imprimir rótulo** (10 × 15 cm, con destinataria y remitente), o **Cargar en MiCorreo**, pagar el envío ahí y bajar el rótulo con código de barras. La API de MiCorreo no entrega ese rótulo ni el número de seguimiento. Después pegá el **número de seguimiento** en el pedido y tocá **Marcar despachado**: la clienta lo recibe por email.
 
 ## Demo en Vercel (dominio temporal)
 
@@ -94,7 +93,7 @@ Para la tienda real (cobros, pedidos, stock) hace falta un servidor con disco o 
 Vercel corre `npm run build:vercel` (vidriera y panel como archivos estáticos en `dist/site`) y la API en `api/index.js`. Los datos van a una base **Neon** (Postgres en la nube, plan gratis). El código escribe SQL de SQLite y `server/lib/pg-translate.js` lo pasa a Postgres:
 
 1. En Vercel → proyecto → **Storage** → **Create Database** → **Neon**, región US East, conectada al proyecto en todos los entornos. Vercel agrega `DATABASE_URL`. Si no hay Postgres, la tienda usa Turso (`TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`), que quedó como respaldo.
-2. En **Settings → Environment Variables** agregá `ADMIN_EMAIL` y `ADMIN_PASSWORD` (primer usuario del panel) y las credenciales de Mercado Pago, Andreani, emails y Gemini que uses.
+2. En **Settings → Environment Variables** agregá `ADMIN_EMAIL` y `ADMIN_PASSWORD` (primer usuario del panel) y las credenciales de Mercado Pago, emails y Gemini que uses.
 3. En el primer arranque la tienda carga sola el catálogo de `data/import` si la base está vacía.
 4. Las fotos que se suben desde el panel se guardan en la base. Las tareas automáticas corren con las visitas (cada 10 minutos como mucho) y con un cron diario.
 5. **Panel → Importar → Clientas y ventas de Tiendanube**: pegás los datos leídos del administrador de Tiendanube (nunca los subas a este repositorio, que es público).
@@ -174,7 +173,7 @@ Imagen fotorrealista en unos 8 segundos, 1 crédito por prueba. Creá una cuenta
 
 ## Seguir mi pedido, reseñas y textos legales
 
-- **Seguir mi pedido** (pie de página, preguntas frecuentes y Mi cuenta): con número de pedido y email muestra el estado paso a paso y el recorrido de Andreani.
+- **Seguir mi pedido** (pie de página, preguntas frecuentes y Mi cuenta): con número de pedido y email muestra el estado paso a paso y el número para seguirlo en Correo Argentino.
 - **Reseñas de Google**: completá `GOOGLE_PLACES_API_KEY` y `GOOGLE_PLACE_ID` (el ID de la ficha de Google del local). Se muestran en la home con la nota promedio y el botón para dejar una reseña. Sin esos datos la sección no aparece.
 - **Panel → Contenido**: editás las preguntas frecuentes, los términos y condiciones y la política de cambios. Completá los datos entre corchetes (razón social, CUIT, domicilio) y que los revise quien asesora a la tienda.
 - **Botón de arrepentimiento** (Res. 424/2020): en el pie de todas las páginas. La clienta recibe al instante su código de trámite por email y el pedido aparece en **Panel → Arrepentimientos**.
@@ -193,7 +192,7 @@ Para reemplazar el catálogo entero, poné el CSV en `data/import/tiendanube-pro
 
 ```
 server/            API, base de datos e integraciones
-  integrations/    mercadopago.js · andreani.js · dragonfish.js (Lince) · fashn.js (probador FASHN)
+  integrations/    mercadopago.js · correo.js (Correo Argentino) · dragonfish.js (Lince) · fashn.js (probador FASHN)
   routes/          store.js (tienda) · admin.js (panel) · webhooks.js
 public/            vidriera (index.html, pedido.html)
 admin/             panel de administración

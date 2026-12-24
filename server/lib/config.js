@@ -24,14 +24,6 @@ export const config = {
     accessToken: env('MP_ACCESS_TOKEN'),
     webhookSecret: env('MP_WEBHOOK_SECRET'),
   },
-  andreani: {
-    user: env('ANDREANI_USER'),
-    password: env('ANDREANI_PASSWORD'),
-    cliente: env('ANDREANI_CLIENTE'),
-    contratoDomicilio: env('ANDREANI_CONTRATO_DOMICILIO'),
-    contratoSucursal: env('ANDREANI_CONTRATO_SUCURSAL'),
-    env: env('ANDREANI_ENV', 'prod'),
-  },
   lince: {
     // Dragonfish (el sistema de Zoo Logic que usa Lince). Ver README → "Conectar Lince".
     url: env('DRAGONFISH_URL').replace(/\/$/, ''),
@@ -63,7 +55,6 @@ export const config = {
 };
 
 config.lince.mode = config.lince.url && config.lince.token ? 'directo' : config.lince.syncSecret ? 'agente' : 'prueba';
-config.andreani.mock = !(config.andreani.user && config.andreani.password && config.andreani.cliente);
 
 if (!config.sessionSecret) {
   // Sin clave fija, las sesiones del panel se pierden al reiniciar. Sirve para probar en tu compu.

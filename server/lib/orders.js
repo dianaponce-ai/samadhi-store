@@ -1,7 +1,8 @@
 import { all, get, run, tx, getSetting, setSetting } from './db.js';
 import { HttpError, randomToken, isEmail, digits, fmtARS } from './util.js';
 import { invalidateCatalog } from './catalog.js';
-import * as andreani from '../integrations/andreani.js';
+import * as correo from '../integrations/correo.js';
+import { correoKeys } from './correo-keys.js';
 import * as mp from '../integrations/mercadopago.js';
 import { notifyOrder, notifyStaff, orderCtx } from './mail.js';
 import { markCartsConverted } from './carts.js';
@@ -19,8 +20,11 @@ export const ORDER_STATUS = {
   refunded: 'Devuelto',
 };
 export const SHIPPING_METHOD = {
-  andreani_domicilio: 'Andreani a domicilio',
-  andreani_sucursal: 'Andreani a sucursal',
+  correo_domicilio: 'Correo Argentino a domicilio',
+  correo_sucursal: 'Correo Argentino a sucursal',
+  // Así quedaron guardadas las ventas importadas de Tiendanube.
+  andreani_domicilio: 'Correo Argentino a domicilio',
+  andreani_sucursal: 'Correo Argentino a sucursal',
   retiro: 'Retiro en el local',
 };
 
@@ -85,16 +89,14 @@ export async function shippingOptions({ cp, items, subtotal, coupon }) {
   const s = getSetting('shipping');
   const free = (s.freeShippingFrom > 0 && subtotal >= s.freeShippingFrom) || (items.length && items.every((i) => i.free_shipping)) || coupon?.kind === 'free_shipping';
   const opts = [];
-  if (cp && /^\d{4}$/.test(cp)) {
-    for (const kind of ['domicilio', 'sucursal']) {
-      if (kind === 'domicilio' && !s.andreaniDomicilio) continue;
-      if (kind === 'sucursal' && !s.andreaniSucursal) continue;
-      try {
-        const q = await andreani.quote({ cp, kind, items });
-        opts.push({ method: `andreani_${kind}`, label: SHIPPING_METHOD[`andreani_${kind}`], cost: free ? 0 : q.cost + (s.extraHandling || 0), days: q.days, mock: q.mock });
-      } catch (err) {
-        opts.push({ method: `andreani_${kind}`, label: SHIPPING_METHOD[`andreani_${kind}`], error: err.message });
-      }
+  // A sucursal sólo con MiCorreo conectado: hace falta la lista real de sucursales.
+  const kinds = [s.correoDomicilio && 'domicilio', s.correoSucursal && correoKeys.connected && 'sucursal'].filter(Boolean);
+  if (cp && /^\d{4}$/.test(cp) && kinds.length) {
+    try {
+      const q = await correo.quote({ cp, items });
+      for (const kind of kinds) if (q[kind]) opts.push({ method: `correo_${kind}`, label: SHIPPING_METHOD[`correo_${kind}`], cost: free ? 0 : q[kind] + (s.extraHandling || 0), days: q.days });
+    } catch (err) {
+      opts.push({ method: 'correo_domicilio', label: SHIPPING_METHOD.correo_domicilio, error: err.message });
     }
   }
   if (s.pickupEnabled) opts.push({ method: 'retiro', label: SHIPPING_METHOD.retiro, cost: 0, detail: [s.pickupAddress, s.pickupHours].filter(Boolean).join(' · ') });
@@ -117,23 +119,23 @@ export async function createOrder(body, loggedCustomerId = null) {
   if (name.length < 3) errors.name = 'Escribí tu nombre y apellido.';
   if (!isEmail(email)) errors.email = 'Revisá el email.';
   if (phone.length < 8) errors.phone = 'Dejanos un teléfono con código de área.';
-  if (getSetting('checkout').requireDni && (dni.length < 7 || dni.length > 11)) errors.dni = 'Andreani pide el DNI de quien recibe.';
+  if (getSetting('checkout').requireDni && (dni.length < 7 || dni.length > 11)) errors.dni = 'El correo pide el DNI de quien recibe.';
 
   const ship = body.shipping || {};
   const method = ship.method;
-  if (!SHIPPING_METHOD[method]) errors.method = 'Elegí cómo querés recibir tu pedido.';
+  if (!['correo_domicilio', 'correo_sucursal', 'retiro'].includes(method)) errors.method = 'Elegí cómo querés recibir tu pedido.';
   const addr = {
     cp: digits(ship.cp).slice(0, 4), calle: String(ship.calle || '').trim(), numero: String(ship.numero || '').trim(),
     piso: String(ship.piso || '').trim(), depto: String(ship.depto || '').trim(), localidad: String(ship.localidad || '').trim(),
     provincia: String(ship.provincia || '').trim(), referencia: String(ship.referencia || '').trim(),
   };
-  if (method === 'andreani_domicilio') {
+  if (method === 'correo_domicilio') {
     if (addr.cp.length !== 4) errors.cp = 'El código postal tiene 4 números.';
     if (!addr.calle) errors.calle = 'Falta la calle.';
     if (!addr.numero) errors.numero = 'Falta la altura.';
     if (!addr.localidad) errors.localidad = 'Falta la localidad.';
   }
-  if (method === 'andreani_sucursal') {
+  if (method === 'correo_sucursal') {
     if (addr.cp.length !== 4) errors.cp = 'El código postal tiene 4 números.';
     if (!ship.branch) errors.branch = 'Elegí la sucursal donde retirás.';
   }
@@ -303,7 +305,7 @@ export async function setStatus(orderId, status, by = 'panel') {
     if (status === 'paid' && o.status === 'pending_payment') { notifyOrder('payment_approved', fresh); notifyStaff('staff_new_order', orderCtx(fresh), fresh.id); flushLowStock(fresh.id); }
     if (status === 'preparing') notifyOrder('order_preparing', fresh);
     if (status === 'ready_pickup') notifyOrder('order_ready_pickup', fresh, { pickup: { address: sh.pickupAddress, hours: sh.pickupHours } });
-    if (status === 'shipped' && fresh.andreani_number) notifyOrder('order_shipped', fresh, { tracking: { number: fresh.andreani_number, url: andreani.trackingUrl(fresh.andreani_number) } });
+    if (status === 'shipped' && fresh.andreani_number) notifyOrder('order_shipped', fresh, { tracking: { number: fresh.andreani_number, url: correo.SEGUIMIENTO_WEB } });
     if (status === 'delivered') notifyOrder('order_delivered', fresh);
     if (status === 'cancelled') notifyOrder('order_cancelled', fresh, { reason: '' });
     if (status === 'refunded') notifyOrder('order_refunded', fresh);
@@ -311,28 +313,32 @@ export async function setStatus(orderId, status, by = 'panel') {
   return fresh;
 }
 
+const isDelivery = (o) => o.shipping_method !== 'retiro';
+export const packageItems = (orderId) => all('SELECT oi.*, p.weight_kg, p.height_cm, p.width_cm, p.depth_cm FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ?', orderId);
+
+/** Carga el envío en MiCorreo. Queda pendiente de pago allá: el rótulo oficial y el número salen después de pagarlo. */
 export async function createShipment(orderId) {
   const o = get('SELECT * FROM orders WHERE id = ?', orderId);
   if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
-  if (!o.shipping_method.startsWith('andreani')) throw new HttpError(400, 'Este pedido es para retirar en el local.');
-  if (o.andreani_number) throw new HttpError(400, `Este pedido ya tiene envío: ${o.andreani_number}.`);
-  if (!['paid', 'preparing'].includes(o.status)) throw new HttpError(400, 'Solo se puede crear el envío de pedidos pagados.');
-  const items = all(`SELECT oi.*, p.weight_kg, p.height_cm, p.width_cm, p.depth_cm FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ?`, o.id);
-  const s = getSetting('shipping');
-  const res = await andreani.createShipment(o, items, s);
-  run(`UPDATE orders SET andreani_number=?, status='preparing', updated_at=datetime('now') WHERE id=?`, res.numero, o.id);
-  addEvent(o.id, 'shipping', `Envío Andreani creado: ${res.numero}${res.mock ? ' (prueba)' : ''}`);
-  return get('SELECT * FROM orders WHERE id = ?', o.id);
+  if (!isDelivery(o)) throw new HttpError(400, 'Este pedido es para retirar en el local.');
+  if (o.micorreo_at) throw new HttpError(400, 'Este pedido ya está cargado en MiCorreo.');
+  if (!['paid', 'preparing'].includes(o.status)) throw new HttpError(400, 'Solo se puede cargar el envío de pedidos pagados.');
+  await correo.importShipment(o, packageItems(o.id));
+  run("UPDATE orders SET micorreo_at=datetime('now'), status='preparing', updated_at=datetime('now') WHERE id=?", o.id);
+  addEvent(o.id, 'shipping', 'Envío cargado en MiCorreo, pendiente de pago');
 }
 
-export async function refreshTracking(orderId) {
+/** Guarda el número de seguimiento que da Correo Argentino (la columna conserva su nombre original, andreani_number). Si el pedido ya estaba despachado sin número, le avisa a la clienta. */
+export function saveTracking(orderId, number, by = 'panel') {
   const o = get('SELECT * FROM orders WHERE id = ?', orderId);
-  if (!o?.andreani_number) throw new HttpError(400, 'Este pedido todavía no tiene envío de Andreani.');
-  const events = await andreani.tracking(o.andreani_number);
-  const last = events[events.length - 1];
-  run(`UPDATE orders SET tracking_events=?, tracking_status=? WHERE id=?`, JSON.stringify(events), last?.estado || '', o.id);
-  if (last && /entregad/i.test(last.estado) && o.status === 'shipped') await setStatus(o.id, 'delivered', 'Andreani');
-  return events;
+  if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
+  if (!isDelivery(o)) throw new HttpError(400, 'Este pedido es para retirar en el local.');
+  number = String(number || '').toUpperCase().replace(/[\s.-]/g, '');
+  if (number && !/^[A-Z0-9]{8,40}$/.test(number)) throw new HttpError(422, 'Ese número de seguimiento no parece completo. Copialo tal cual figura en MiCorreo.');
+  if (number === o.andreani_number) return;
+  run("UPDATE orders SET andreani_number=?, updated_at=datetime('now') WHERE id=?", number, o.id);
+  addEvent(o.id, 'shipping', number ? `Número de seguimiento: ${number} (${by})` : `Se quitó el número de seguimiento (${by})`);
+  if (number && !o.andreani_number && o.status === 'shipped') notifyOrder('order_shipped', { ...o, andreani_number: number }, { tracking: { number, url: correo.SEGUIMIENTO_WEB } });
 }
 
 /** Cancela pedidos que quedaron esperando pago más de 72 horas. Si la clienta subió el comprobante, no: lo revisa el equipo. */
@@ -358,7 +364,7 @@ export function publicOrder(o) {
     paymentLabel: mp.PAYMENT_STATUS_ES[o.payment_status] || o.payment_status,
     name: o.name, email: o.email, items, subtotal: o.subtotal, discount: o.discount, shippingCost: o.shipping_cost, total: o.total,
     shippingMethod: o.shipping_method, shippingLabel: SHIPPING_METHOD[o.shipping_method],
-    andreaniNumber: o.andreani_number, trackingUrl: o.andreani_number && !o.andreani_number.startsWith('MOCK') ? andreani.trackingUrl(o.andreani_number) : '',
+    trackingNumber: o.andreani_number, trackingUrl: o.andreani_number ? correo.SEGUIMIENTO_WEB : '',
     trackingStatus: o.tracking_status, createdAt: o.created_at,
     paymentMethod: o.payment_method === 'transferencia' ? 'transferencia' : 'mercadopago',
     transfer,

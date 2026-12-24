@@ -2,7 +2,7 @@
   "name": "samadhi-store",
   "version": "1.0.0",
   "private": true,
-  "description": "Tienda online de Samadhi Style: vidriera, panel de administración, Mercado Pago y Andreani.",
+  "description": "Tienda online de Samadhi Style: vidriera, panel de administración, Mercado Pago y Correo Argentino.",
   "type": "module",
   "engines": {
     "node": ">=22.13"

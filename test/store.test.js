@@ -11,7 +11,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'samadhi-test-'));
 const PORT = 3800 + Math.floor(Math.random() * 100);
 const B = `http://localhost:${PORT}`;
 let srv;
-const env = { ...process.env, DATA_DIR: dir, PORT: String(PORT), PUBLIC_URL: B, ADMIN_EMAIL: 'test@samadhi.local', ADMIN_PASSWORD: 'clave-de-prueba-123', SESSION_SECRET: 'x'.repeat(64), MP_ACCESS_TOKEN: '', ANDREANI_USER: '', LINCE_SYNC_SECRET: 'clave-agente-de-prueba-0123456789', DRAGONFISH_URL: '' };
+const env = { ...process.env, DATA_DIR: dir, PORT: String(PORT), PUBLIC_URL: B, ADMIN_EMAIL: 'test@samadhi.local', ADMIN_PASSWORD: 'clave-de-prueba-123', SESSION_SECRET: 'x'.repeat(64), MP_ACCESS_TOKEN: '', LINCE_SYNC_SECRET: 'clave-agente-de-prueba-0123456789', DRAGONFISH_URL: '' };
 const node = (args) => new Promise((res, rej) => { const p = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ...args], { env, stdio: 'pipe' }); let out = ''; p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); p.on('exit', (c) => (c ? rej(new Error(out)) : res(out))); });
 
 before(async () => {
@@ -40,15 +40,15 @@ test('compra completa: cotización, pedido, pago simulado y stock', async () => 
   const v = p.variants.find((x) => x.stock > 1);
   const q = await json('/api/shipping/quote', { method: 'POST', body: { cp: '1425', items: [{ variant_id: v.id, qty: 1 }] } });
   assert.equal(q.status, 200);
-  assert.ok(q.data.options.find((o) => o.method === 'andreani_domicilio').cost > 0);
+  assert.ok(q.data.options.find((o) => o.method === 'correo_domicilio').cost > 0);
 
-  const bad = await json('/api/checkout', { method: 'POST', body: { items: [{ variant_id: v.id, qty: 1 }], customer: { name: 'A', email: 'no' }, shipping: { method: 'andreani_domicilio' } } });
+  const bad = await json('/api/checkout', { method: 'POST', body: { items: [{ variant_id: v.id, qty: 1 }], customer: { name: 'A', email: 'no' }, shipping: { method: 'correo_domicilio' } } });
   assert.equal(bad.status, 422);
   assert.ok(bad.data.errors.email);
 
   const co = await json('/api/checkout', { method: 'POST', body: {
     items: [{ variant_id: v.id, qty: 1 }], customer: { name: 'Ana Prueba', email: 'ana@prueba.com', phone: '11 5555 6666', dni: '30111222' },
-    shipping: { method: 'andreani_domicilio', cp: '1425', calle: 'Honduras', numero: '4800', localidad: 'CABA', provincia: 'CABA' } } });
+    shipping: { method: 'correo_domicilio', cp: '1425', calle: 'Honduras', numero: '4800', localidad: 'CABA', provincia: 'CABA' } } });
   assert.equal(co.status, 200, JSON.stringify(co.data));
   assert.match(co.data.payUrl, /pago-simulado/);
 
@@ -71,16 +71,17 @@ test('no deja comprar más que el stock', async () => {
   assert.equal(r.status, 409);
 });
 
-test('panel: entra, crea el envío y baja la etiqueta', async () => {
+test('panel: entra, baja el rótulo y guarda el seguimiento', async () => {
   const login = await fetch(B + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'test@samadhi.local', password: 'clave-de-prueba-123' }) });
   assert.equal(login.status, 200);
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const H = { cookie, 'x-samadhi-admin': '1' };
   const list = await json('/api/admin/orders?status=paid', { headers: H });
   const id = list.data.rows[0].id;
-  const ship = await json(`/api/admin/orders/${id}/shipment`, { method: 'POST', headers: H });
-  assert.equal(ship.status, 200, JSON.stringify(ship.data));
-  assert.match(ship.data.andreani_number, /^MOCK/);
+  assert.equal((await json(`/api/admin/orders/${id}/shipment`, { method: 'POST', headers: H })).status, 500); // sin claves de MiCorreo no se carga nada
+  assert.equal((await json(`/api/admin/orders/${id}/tracking`, { method: 'POST', headers: H, body: { number: '12' } })).status, 422);
+  const trk = await json(`/api/admin/orders/${id}/tracking`, { method: 'POST', headers: H, body: { number: '0000 1234-5678 ABC' } });
+  assert.equal(trk.data.andreani_number, '000012345678ABC');
   const label = await fetch(`${B}/api/admin/orders/${id}/label`, { headers: { cookie } });
   assert.equal(label.headers.get('content-type'), 'application/pdf');
   assert.equal((await label.arrayBuffer()).byteLength > 300, true);

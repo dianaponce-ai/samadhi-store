@@ -12,7 +12,7 @@ const addDays = (k, n) => dayKey(new Date(parseDay(k).getTime() + n * DAY));
 export const todayAR = () => dayKey(new Date(Date.now() + TZ_MS));
 
 const PAY = { transferencia: 'Transferencia', account_money: 'Dinero en cuenta MP', visa: 'Tarjeta de crédito', master: 'Tarjeta de crédito', amex: 'Tarjeta de crédito', naranja: 'Tarjeta de crédito', cabal: 'Tarjeta de crédito', debvisa: 'Tarjeta de débito', debmaster: 'Tarjeta de débito', maestro: 'Tarjeta de débito', debcabal: 'Tarjeta de débito', mock: 'Mercado Pago (prueba)' };
-const SHIP = { andreani_domicilio: 'Andreani a domicilio', andreani_sucursal: 'Andreani a sucursal', retiro: 'Retiro en el local' };
+const SHIP = { correo_domicilio: 'Correo Argentino a domicilio', correo_sucursal: 'Correo Argentino a sucursal', andreani_domicilio: 'Correo Argentino a domicilio', andreani_sucursal: 'Correo Argentino a sucursal', retiro: 'Retiro en el local' };
 const WEEK = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
 /** Normaliza el rango pedido. Si falta, últimos 30 días. */
