@@ -10,11 +10,11 @@ Object.assign(process.env, { DATA_DIR: dir, DB_FILE: path.join(dir, 'mail.db'), 
 
 const pending = [];
 globalThis[Symbol.for('@vercel/request-context')] = { get: () => ({ waitUntil: (p) => pending.push(p) }) };
-const sent = [];
+const sent = [], bodies = [];
 globalThis.fetch = async (url, opts) => {
   assert.equal(url, 'https://api.resend.com/emails');
   await new Promise((r) => setTimeout(r, 50));
-  sent.push(JSON.parse(opts.body).to[0]);
+  bodies.push(JSON.parse(opts.body)); sent.push(bodies.at(-1).to[0]);
   return new Response('{"id":"x"}', { status: 200 });
 };
 const { sendTemplate, notifyStaff } = await import('../server/lib/mail.js');
@@ -36,4 +36,8 @@ test('el aviso al equipo cubre a todas las direcciones con una sola promesa', as
   const whole = pending.at(-1); // la de notifyStaff se registra después de la del primer envío
   await whole;
   assert.deepEqual(sent, ['uno@prueba.com', 'dos@prueba.com']);
+  assert.equal(bodies.at(-1).reply_to, undefined);
+  // Si una clienta responde, le llega a la primera casilla del equipo.
+  await sendTemplate('account_welcome', 'ana@prueba.com', { name: 'Ana' });
+  assert.equal(bodies.at(-1).reply_to, 'uno@prueba.com');
 });

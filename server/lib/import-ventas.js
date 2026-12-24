@@ -32,7 +32,7 @@ export function mapStatus(o) {
 export function importTiendanubeSales({ customers = [], orders = [] } = {}) {
   if (!Array.isArray(customers) || !Array.isArray(orders)) throw new HttpError(422, 'Los datos no tienen el formato esperado (clientas y ventas).');
   if (!customers.length && !orders.length) throw new HttpError(422, 'No vinieron clientas ni ventas para importar.');
-  const stats = { customers: 0, customersNew: 0, orders: 0, ordersNew: 0, ordersUpdated: 0, skipped: 0 };
+  const stats = { customers: 0, customersNew: 0, orders: 0, ordersNew: 0, ordersUpdated: 0, skipped: 0, consent: 0 };
 
   // Fecha de alta de cada clienta: su primera compra en Tiendanube.
   const firstOrder = new Map();
@@ -68,6 +68,9 @@ export function importTiendanubeSales({ customers = [], orders = [] } = {}) {
     const email = lower(c.email);
     if (!email.includes('@')) { stats.skipped++; continue; }
     upsertCustomer({ email, name: clean(c.name), phone: clean(c.phone, 40), dni: clean(c.identification, 20), created_at: firstOrder.get(email) });
+    // ¿Aceptó recibir promociones? Sin el dato queda como estaba (vacío: no se sabe).
+    const accepts = c.accepts_marketing ?? c.acceptsMarketing;
+    if (typeof accepts === 'boolean') { W.push(['UPDATE customers SET marketing_consent = ? WHERE email = ?', accepts ? 1 : 0, email]); stats.consent++; }
     stats.customers++;
   }
 

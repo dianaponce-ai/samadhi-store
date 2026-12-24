@@ -26,6 +26,7 @@ import * as tryon from '../integrations/fashn.js';
 import * as probador from '../lib/probador.js';
 import * as clothSeg from '../lib/cloth-seg.js';
 import * as tryonMail from '../lib/tryon-mail.js';
+import * as promos from '../lib/promos.js';
 import * as fotosTn from '../lib/fotos-tn.js';
 
 export const admin = Router();
@@ -407,7 +408,7 @@ admin.get('/settings', onlyAdmin, (req, res) => {
       webhookSecret: !!mpKeys.webhookSecret,
       mpKeys: mpKeysStatus(),
       correo: { ...correoKeysStatus(), tarifasDesde: TARIFAS_DESDE },
-      email: config.mail.smtpUrl ? 'conectado' : 'sin configurar',
+      email: config.mail.smtpUrl || config.mail.resendKey ? 'conectado' : 'sin configurar',
       sessionSecret: !config.ephemeralSecret,
     },
   });
@@ -696,6 +697,19 @@ admin.get('/tryon/mask/:id', wrap(async (req, res) => {
   res.set('Content-Type', 'image/png').set('Cache-Control', 'private, max-age=600').send(m.png);
 }));
 
+// ── Promociones por email ──────────────────────────────────────
+admin.get('/promos', onlyAdmin, (req, res) => res.json(promos.overview()));
+admin.get('/promos/:id', onlyAdmin, (req, res) => res.json(promos.campaign(int(req.params.id))));
+admin.post('/promos', onlyAdmin, (req, res) => res.json(promos.saveCampaign(null, req.body)));
+admin.put('/promos/limit', onlyAdmin, (req, res) => res.json(promos.saveLimit(req.body?.dailyLimit)));
+admin.put('/promos/:id', onlyAdmin, (req, res) => res.json(promos.saveCampaign(int(req.params.id), req.body)));
+admin.delete('/promos/:id', onlyAdmin, (req, res) => res.json(promos.deleteCampaign(int(req.params.id))));
+admin.post('/promos/preview', onlyAdmin, (req, res) => res.json(promos.preview(req.body)));
+admin.post('/promos/audience', onlyAdmin, (req, res) => res.json({ count: promos.audience(req.body).length }));
+admin.post('/promos/test', onlyAdmin, wrap(async (req, res) => res.json(await promos.sendTest(req.body, String(req.body?.to || req.admin.email)))));
+admin.post('/promos/:id/send', onlyAdmin, wrap(async (req, res) => res.json(await promos.startCampaign(int(req.params.id), int(req.body?.expected, -1)))));
+admin.post('/promos/:id/pause', onlyAdmin, (req, res) => res.json(promos.pauseCampaign(int(req.params.id))));
+
 // ── CRM: emails que recibieron las clientas ────────────────────
 admin.get('/crm/emails', (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
@@ -715,13 +729,13 @@ admin.get('/crm/emails', (req, res) => {
   const byTpl = all("SELECT template, COUNT(*) AS n FROM email_log WHERE at >= datetime('now','-30 days') GROUP BY template ORDER BY n DESC");
   const people = get('SELECT COUNT(*) AS n, SUM(marketing_opt_out) AS baja FROM customers');
   res.json({
-    rows: rows.map((r) => ({ ...r, label: TEMPLATES[r.template]?.label || r.template })), total, page, per,
+    rows: rows.map((r) => ({ ...r, label: TEMPLATES[r.template]?.label || (r.template === 'promo' ? 'Promoción' : r.template) })), total, page, per,
     templates: Object.entries(TEMPLATES).map(([key, t]) => ({ key, label: t.label })),
     stats: {
       sent30: last30.filter((r) => r.status === 'enviado' || String(r.status).startsWith('enviado')).reduce((a, r) => a + r.n, 0),
       errors30: last30.filter((r) => String(r.status).startsWith('error')).reduce((a, r) => a + r.n, 0),
       total30: last30.reduce((a, r) => a + r.n, 0),
-      byTemplate: byTpl.map((r) => ({ label: TEMPLATES[r.template]?.label || r.template, value: r.n, count: r.n })),
+      byTemplate: byTpl.map((r) => ({ label: TEMPLATES[r.template]?.label || (r.template === 'promo' ? 'Promoción' : r.template), value: r.n, count: r.n })),
       customers: people.n, optOut: people.baja || 0,
     },
   });

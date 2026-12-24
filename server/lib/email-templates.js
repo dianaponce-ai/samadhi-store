@@ -41,6 +41,9 @@ const p = (t) => `<p style="margin:0 0 14px;font-family:${SANS};font-size:15px;l
 const cartLink = (c) => { const u = abs(c, c.links.cart); return `<p style="margin:4px 0 0;text-align:center;font-family:${SANS};font-size:12px;line-height:1.6;color:${MUTED}">¿No ves el botón? Recuperá tu bolsa acá:<br><a href="${e(u)}" style="color:${OLIVE};word-break:break-all">${e(u.replace(/^\.\//, c.store.name.toLowerCase().replace(/\s+/g, '') + '.com.ar/'))}</a></p>`; };
 const small = (t) => `<p style="margin:14px 0 0;font-family:${SANS};font-size:12px;line-height:1.6;color:${MUTED}">${t}</p>`;
 
+// La Disposición 4/2009 (DNPDP) pide transcribir estos dos textos en cada email de publicidad.
+const LEGAL_PROMO = 'Ley 25.326, art. 27, inc. 3: «El titular podrá en cualquier momento solicitar el retiro o bloqueo de su nombre de los bancos de datos a los que se refiere el presente artículo.» Decreto 1558/01, anexo I, art. 27, párr. 3: «En toda comunicación con fines de publicidad que se realice por correo, teléfono, correo electrónico, Internet u otro medio a distancia a conocer, se deberá indicar, en forma expresa y destacada, la posibilidad del titular del dato de solicitar el retiro o bloqueo, total o parcial, de su nombre de la base de datos. A pedido del interesado, se deberá informar el nombre del responsable o usuario del banco de datos que proveyó la información.»';
+
 /** Marco común: marfil, logotipo, título en itálica y pie con la frase de la marca. */
 export function layout(c, { preheader = '', title, body, marketing = false }) {
   const contact = [c.store.whatsapp && `WhatsApp ${e(c.store.whatsapp)}`, c.store.instagram && `@${e(String(c.store.instagram).replace('@', ''))}`].filter(Boolean).join(' · ');
@@ -58,7 +61,8 @@ export function layout(c, { preheader = '', title, body, marketing = false }) {
   <tr><td align="center" style="padding:22px 28px 30px;border-top:1px solid ${SAND}">
     <div style="font-family:${SERIF};font-style:italic;font-size:16px;color:${INK}">Lo auténtico también se viste.</div>
     ${contact ? `<div style="font-family:${SANS};font-size:12px;color:${MUTED};margin-top:10px">${contact}</div>` : ''}
-    ${marketing && c.links?.unsubscribe ? `<div style="font-family:${SANS};font-size:11px;color:${MUTED};margin-top:12px">¿No querés recibir estos recordatorios? <a href="${e(c.links.unsubscribe)}" style="color:${MUTED}">Darte de baja</a></div>` : ''}
+    ${marketing && c.links?.unsubscribe ? `<div style="font-family:${SANS};font-size:11px;color:${MUTED};margin-top:12px">¿No querés recibir ${marketing === 'promo' ? 'más promociones' : 'estos recordatorios'}? <a href="${e(c.links.unsubscribe)}" style="color:${MUTED}">Darte de baja</a></div>` : ''}
+    ${marketing === 'promo' ? `<div style="font-family:${SANS};font-size:10px;line-height:1.5;color:${MUTED};margin-top:12px">${LEGAL_PROMO}</div>` : ''}
   </td></tr>
 </table></td></tr></table></body></html>`;
 }
@@ -105,6 +109,18 @@ function tryonHtml(c) {
       <div style="font-family:${SANS};font-size:13px;line-height:1.6">${e(fillVars(T.discount, v))}</div></td></tr></table>` : '';
   return layout(c, { preheader: k ? `${v.descuento} con el código ${k.code}` : 'Las prendas que te probaste.', title: e(fillVars(T.title, v)), marketing: true, body:
     para(fillVars(T.intro, v)) + codeBox + tryonItems(c) + (T.outro ? para(fillVars(T.outro, v)) : '') + button(c.links.tryon || c.links.shop, fillVars(T.button, v) || 'Ver mis prendas') });
+}
+
+// ── Promociones: las escribe el equipo en Panel → Promociones ──
+// c.promo { subject, title, body, button, items[], coupon }   Variables: {nombre} {codigo} {descuento} {vence}
+export function renderPromo(c) {
+  const P = c.promo, v = tryonVars({ name: c.name, tryon: { coupon: P.coupon } });
+  const fill = (t) => fillVars(t, v).replace(/ +([,.!?])/g, '$1').replace(/\s+,/g, ',');
+  const code = P.coupon ? box(`<div style="text-align:center"><span style="font-size:10px;letter-spacing:4px;color:${MUTED}">TU CÓDIGO</span><br><b style="font-family:${SERIF};font-size:26px;letter-spacing:3px">${e(P.coupon.code)}</b><br>${e(v.descuento)}${v.vence ? ` · hasta el ${e(v.vence)}` : ''}</div>`) : '';
+  const list = P.items?.length ? tryonItems({ ...c, tryon: { items: P.items, coupon: P.coupon } }) : '';
+  const html = layout(c, { preheader: fill(P.body).split('\n')[0].slice(0, 120), title: e(fill(P.title)), marketing: 'promo', body:
+    para(fill(P.body)) + code + list + button(c.links.promo || c.links.shop, fill(P.button) || 'Ver la tienda') });
+  return { subject: fill(P.subject).replace(/^[\s,]+/, ''), html };
 }
 
 // ── Catálogo de emails ───────────────────────────────────

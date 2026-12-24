@@ -8,7 +8,7 @@ import * as orders from '../lib/orders.js';
 import * as correo from '../integrations/correo.js';
 import { customerFrom, staffFrom, loginLimiter } from '../lib/auth.js';
 import { saveCart, cartByToken } from '../lib/carts.js';
-import { unsubscribeToken } from '../lib/mail.js';
+import { unsubscribeToken, optOut } from '../lib/mail.js';
 import { run } from '../lib/db.js';
 import { escapeHtml } from '../lib/util.js';
 import { saveReceipt, RECEIPT_LIMIT, RECEIPT_EXT } from '../lib/receipts.js';
@@ -116,15 +116,22 @@ store.get('/cart/:token', (req, res) => {
   res.json(c);
 });
 
-// Baja de los recordatorios de carrito (los emails de pedidos siguen llegando).
+// Baja de recordatorios y promociones (los emails de pedidos siguen llegando).
+// El POST es la baja en un clic que ofrecen Gmail y Outlook (RFC 8058).
+store.post('/email/baja', (req, res) => {
+  const email = String(req.query.e || '').toLowerCase();
+  if (!email || req.query.t !== unsubscribeToken(email)) return res.status(400).json({ error: 'Link de baja incorrecto.' });
+  optOut(email);
+  res.json({ ok: true });
+});
 store.get('/email/baja', (req, res) => {
   const email = String(req.query.e || '').toLowerCase();
   const ok = email && req.query.t === unsubscribeToken(email);
-  if (ok) run('UPDATE customers SET marketing_opt_out = 1 WHERE email = ?', email);
+  if (ok) optOut(email);
   res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Samadhi Style</title>
 <body style="margin:0;background:#f4efe6;font-family:Georgia,serif;color:#191816;display:grid;place-items:center;min-height:100vh;text-align:center;padding:20px">
 <div><div style="font-size:30px;letter-spacing:2px">SAMADHI</div><div style="font-family:Arial;font-size:10px;letter-spacing:8px">STYLE</div>
-<p style="font-style:italic;font-size:22px;margin-top:30px">${ok ? 'Listo, no te mandamos más recordatorios.' : 'No pudimos procesar la baja.'}</p>
+<p style="font-style:italic;font-size:22px;margin-top:30px">${ok ? 'Listo, no te mandamos más recordatorios ni promociones.' : 'No pudimos procesar la baja.'}</p>
 <p style="font-family:Arial;font-size:14px;color:#6d675d">${ok ? `Los emails sobre tus pedidos van a seguir llegando a ${escapeHtml(email)}.` : 'Probá de nuevo desde el link del email.'}</p>
 <a href="/" style="font-family:Arial;font-size:12px;letter-spacing:2px;color:#191816">VOLVER A LA TIENDA</a></div></body>`);
 });

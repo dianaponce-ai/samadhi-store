@@ -3,13 +3,14 @@ import { all, get, run, getSetting } from './db.js';
 import { config } from './config.js';
 import { emailSettings, notifyOrder, sendTemplate } from './mail.js';
 import { cartItems } from './carts.js';
+import { sendCampaigns } from './promos.js';
 import { expireStaleOrders, transferInfo } from './orders.js';
 
 const ago = (h) => `-${Math.max(0, Number(h) || 0) * 60} minutes`;
 
 export async function runJobs() {
   const s = emailSettings();
-  const done = { expired: expireStaleOrders(), carts: 0, payment: 0, transfer: 0, pickup: 0 };
+  const done = { expired: expireStaleOrders(), carts: 0, payment: 0, transfer: 0, pickup: 0, promos: 0 };
 
   // Carritos abandonados: primer aviso y último aviso.
   run(`UPDATE carts SET status = 'expired' WHERE status = 'active' AND updated_at < datetime('now', '-14 days')`);
@@ -54,6 +55,9 @@ export async function runJobs() {
     await notifyOrder('pickup_reminder', o, { pickup: { address: sh.pickupAddress, hours: sh.pickupHours } });
     done.pickup++;
   }
+
+  // Promociones: después de los avisos de pedidos, hasta el límite diario.
+  done.promos = await sendCampaigns();
   return done;
 }
 

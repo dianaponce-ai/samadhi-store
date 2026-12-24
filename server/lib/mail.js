@@ -19,7 +19,22 @@ CREATE TABLE IF NOT EXISTS email_log (
   html TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS email_log_at ON email_log(at);
+CREATE TABLE IF NOT EXISTS email_optouts (
+  email TEXT PRIMARY KEY,
+  at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
+
+/** Baja de recordatorios y promociones. Vale también para quien dejó su email sin tener cuenta ni compras. */
+export function optOut(email) {
+  const to = String(email).toLowerCase().trim();
+  run('INSERT OR IGNORE INTO email_optouts(email) VALUES(?)', to);
+  run('UPDATE customers SET marketing_opt_out = 1 WHERE email = ?', to);
+}
+export const isOptedOut = (email) => {
+  const to = String(email).toLowerCase().trim();
+  return !!get('SELECT 1 AS x FROM email_optouts WHERE email = ?', to) || !!get('SELECT marketing_opt_out FROM customers WHERE email = ?', to)?.marketing_opt_out;
+};
 
 export const EMAIL_DEFAULTS = {
   enabled: Object.fromEntries(Object.keys(TEMPLATES).map((k) => [k, true])),
@@ -72,20 +87,20 @@ async function deliver(key, to, ctx, { orderId = null, force = false } = {}) {
   const settings = emailSettings();
   if (!force && !settings.enabled[key]) return 'desactivado';
   if (tpl.marketing && !force) {
-    const optOut = get('SELECT marketing_opt_out FROM customers WHERE email = ?', String(to).toLowerCase());
-    if (optOut?.marketing_opt_out) return 'dado de baja';
+    if (isOptedOut(to)) return 'dado de baja';
   }
   const c = { store: storeCtx(), links: {}, ...ctx };
   c.links = { shop: c.store.url, panel: `${c.store.url}/admin/`, unsubscribe: unsubscribeLink(to), ...ctx.links };
   const { subject, html } = render(key, c, settings.custom[key]);
+  const replyTo = tpl.group === 'equipo' ? null : replyAddress();
   let status = 'enviado';
   const t = await getTransport();
   if (config.mail.resendKey) {
-    try { await resendSend({ apiKey: config.mail.resendKey, from: config.mail.from, to, subject, html }); }
+    try { await resendSend({ apiKey: config.mail.resendKey, from: config.mail.from, to, subject, html, replyTo }); }
     catch (err) { status = 'error: ' + err.message.slice(0, 120); console.error('[mail]', err.detail || err.message); }
   } else if (!t) status = 'sin enviar (falta SMTP o RESEND_API_KEY)';
   else {
-    try { await t.sendMail({ from: config.mail.from, to, subject, html }); }
+    try { await t.sendMail({ from: config.mail.from, to, subject, html, ...(replyTo ? { replyTo } : {}) }); }
     catch (err) { status = 'error: ' + err.message.slice(0, 120); console.error('[mail]', err.message); }
   }
   run('INSERT INTO email_log(template, to_email, subject, status, order_id, html) VALUES(?,?,?,?,?,?)', key, to, subject, status, orderId, html);
@@ -97,6 +112,9 @@ export function staffRecipients() {
   const s = emailSettings();
   return [...new Set([...(s.staffEmails || '').split(/[,;\s]+/), config.mail.storeNotify].filter((x) => x && x.includes('@')))];
 }
+
+/** A dónde llegan las respuestas de las clientas: la primera casilla del equipo (el dominio no recibe emails). */
+export const replyAddress = () => staffRecipients()[0] || null;
 
 const METHOD = { correo_domicilio: 'Correo Argentino a domicilio', correo_sucursal: 'Correo Argentino a sucursal', andreani_domicilio: 'Correo Argentino a domicilio', andreani_sucursal: 'Correo Argentino a sucursal', retiro: 'Retiro en el local' };
 export function orderCtx(order) {

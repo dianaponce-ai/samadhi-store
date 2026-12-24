@@ -70,13 +70,13 @@ ROOT.addEventListener('click', (e) => {
 // El menú se agrupa en CRM, E-commerce, Configuración y Estadísticas. Cada sección tiene un nombre único.
 const NAV = [
   { items: [['resumen', 'Resumen']] },
-  { key: 'crm', label: 'CRM', items: [['clientes', 'Clientes'], ['correos', 'Emails']] },
+  { key: 'crm', label: 'CRM', items: [['clientes', 'Clientes'], ['correos', 'Emails'], ...(EMBED ? [] : [['promociones', 'Promociones']])] },
   { key: 'ecommerce', label: 'E-commerce', items: [['pedidos', 'Pedidos'], ['productos', 'Productos'], ['stock', 'Stock y precios'], ['categorias', 'Categorías'], ['carritos', 'Carritos abandonados'], ['cupones', 'Cupones'], ['arrepentimientos', 'Arrepentimientos'], ['probador', 'Probador']] },
   { key: 'config', label: 'Configuración', items: [['tienda', 'Datos de la tienda'], ['envios', 'Envíos'], ['pagos', 'Pagos'], ['contenido', 'Contenido'], ['banners', 'Banners'], ['emails', 'Plantillas de email'], ['medicion', 'Analytics y Tag Manager'], ['lince', 'Lince'], ['importar', 'Importar'], ['usuarios', 'Usuarios']] },
   { key: 'stats', label: 'Estadísticas', items: [['ideas', 'Ideas para vender más'], ['estadisticas', 'Ventas'], ['analisis-productos', 'Análisis de prendas'], ['analisis-clientas', 'Análisis de clientas']] },
 ];
 // Secciones que solo ve el rol Administrador. El gerente maneja pedidos, catálogo, clientes, cupones y banners.
-const ADMIN_ONLY = new Set(['tienda', 'envios', 'pagos', 'contenido', 'emails', 'medicion', 'importar', 'usuarios']);
+const ADMIN_ONLY = new Set(['tienda', 'envios', 'pagos', 'contenido', 'emails', 'promociones', 'medicion', 'importar', 'usuarios']);
 let toShip = 0;
 const navClosed = (() => { try { return new Set(JSON.parse(localStorage.getItem('samadhi-nav-closed') || '[]')); } catch { return new Set(); } })();
 function renderNav(active) {
@@ -116,7 +116,7 @@ function route() {
     resumen: viewDashboard, pedidos: viewOrders, pedido: () => viewOrder(id), productos: viewProducts, producto: () => viewProduct(id),
     stock: viewStock, categorias: viewCategories, clientes: () => viewCustomers(id), cliente: () => viewCustomer(id), cupones: viewCoupons,
     banners: viewBanners, importar: viewImport, tienda: () => viewSettings('tienda'), envios: () => viewSettings('envios'), pagos: () => viewSettings('pagos'),
-    usuarios: viewUsers, emails: viewEmails, correos: viewCrmEmails, medicion: viewTracking, carritos: viewCarts, lince: viewLince, estadisticas: viewStats,
+    usuarios: viewUsers, emails: viewEmails, correos: viewCrmEmails, promociones: () => viewPromos(id), medicion: viewTracking, carritos: viewCarts, lince: viewLince, estadisticas: viewStats,
     'analisis-productos': viewProductInsights, 'analisis-clientas': viewCustomerInsights, ideas: viewIdeas,
     contenido: viewContent, probador: viewTryon, arrepentimientos: viewWithdrawals,
   }[sec] || viewDashboard;
@@ -1066,6 +1066,99 @@ async function viewCrmEmails() {
     try { const r = await api('/crm/emails/' + tr.dataset.mlog); showEmail($('#mpvBox'), r.subject, r.html || '<p>Este email no guardó su contenido.</p>'); $('#mpvCard').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     catch (err) { toast(err.message, true); }
   }));
+}
+
+// ── CRM · Promociones por email ──────────────────────────
+const PROMO_ST = { borrador: ['Borrador', 's-pending_payment'], preparando: ['Preparando', 's-pending_payment'], enviando: ['Enviándose', 's-paid'], pausada: ['Pausada', 's-low'], enviada: ['Enviada', 's-delivered'] };
+async function viewPromos(id) {
+  const d = await api('/promos');
+  const P = id && id !== 'nueva' ? await api('/promos/' + id) : null;
+  if (id) return promoForm(d, P);
+  const c = d.consent;
+  const row = (p) => {
+    const [l, cls] = PROMO_ST[p.status] || [p.status, ''], k = p.counts, tot = Object.values(k).reduce((a, n) => a + n, 0);
+    const extra = [k.error && `${num(k.error)} con error`, k.baja && `${num(k.baja)} se dieron de baja antes`, k.incierto && `${num(k.incierto)} sin confirmar`].filter(Boolean).join(' · ');
+    return `<tr class="click" data-href="#promociones/${p.id}"><td><b>${esc(p.subject || 'Sin asunto')}</b><div class="small muted">${date(p.started_at || p.created_at)}</div></td>
+      <td><span class="pill ${cls}">${esc(l)}</span>${p.last_error ? `<div class="small muted">${esc(p.last_error)}</div>` : ''}</td><td>${tot ? `${num(k.enviado || 0)} de ${num(tot)}` : '—'}${extra ? `<div class="small muted">${extra}</div>` : ''}</td></tr>`;
+  };
+  $('#view').innerHTML = `
+    <div class="page-head"><div><h1>Promociones</h1><div class="sub">Emails que escribís vos y les llegan a las clientas que aceptaron recibirlos.</div></div><div class="actions"><a class="btn primary" href="#promociones/nueva">Nueva promoción</a></div></div>
+    ${d.resend ? '' : '<div class="notice" style="margin-bottom:14px">Todavía falta conectar Resend (RESEND_API_KEY en Vercel). Podés preparar borradores, pero no salen.</div>'}
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="card kpi accent"><div class="l">Aceptaron promociones</div><div class="v">${num(c.yes)}</div><div class="l">de ${num(c.total)} clientas</div></div>
+      <div class="card kpi"><div class="l">Sin el dato</div><div class="v">${num(c.unknown)}</div><div class="l">no consta si aceptaron</div></div>
+      <div class="card kpi"><div class="l">No aceptaron</div><div class="v">${num(c.no)}</div><div class="l">nunca reciben promociones</div></div>
+      <div class="card kpi"><div class="l">Enviadas hoy</div><div class="v">${num(d.sentToday)}</div><div class="l">límite: ${num(d.dailyLimit)} por día</div></div>
+    </div>
+    ${d.promos.length ? `<div class="tablewrap"><table><thead><tr><th>Promoción</th><th>Estado</th><th>Enviadas</th></tr></thead><tbody>${d.promos.map(row).join('')}</tbody></table></div>` : '<div class="card empty">Todavía no hay promociones.</div>'}
+    <form class="card form" id="prLimit" style="max-width:460px;margin-top:14px"><h2>Límite por día</h2>
+      <label class="fl"><span>Promociones por día, como máximo</span><input type="number" name="dailyLimit" min="1" max="50000" value="${d.dailyLimit}"><span class="help">El plan gratis de Resend permite 100 emails por día en total. Dejá lugar para los avisos de pedidos.</span></label>
+      <div class="actions"><button class="btn" type="submit">Guardar</button></div></form>`;
+  $$('[data-href]').forEach((tr) => (tr.onclick = () => navTo(tr.dataset.href.slice(1))));
+  $('#prLimit').onsubmit = async (e) => { e.preventDefault(); try { await api('/promos/limit', { method: 'PUT', body: { dailyLimit: e.target.dailyLimit.value } }); toast('Límite guardado'); viewPromos(); } catch (err) { toast(err.message, true); } };
+}
+function promoForm(d, P) {
+  const p = P || { subject: '', title: '', body: 'Hola {nombre},\n\n', button: 'Ver la tienda', link: '', product_ids: [], coupon_code: '', segment: '', include_unknown: 0, status: 'borrador', counts: {} };
+  const draft = p.status === 'borrador', dis = draft ? '' : 'disabled';
+  let id = P?.id || null;
+  $('#view').innerHTML = `
+    <div class="page-head"><div><h1>${draft ? (P ? 'Editar promoción' : 'Nueva promoción') : esc(p.subject)}</h1><div class="sub">${esc((PROMO_ST[p.status] || [p.status])[0])}${p.last_error ? ' · ' + esc(p.last_error) : ''}</div></div><div class="actions"><a class="btn" href="#promociones">Volver</a></div></div>
+    <div class="grid g2" style="align-items:start">
+      <form class="card form" id="prForm" novalidate>
+        <label class="fl"><span>Asunto</span><input name="subject" maxlength="160" value="${esc(p.subject)}" ${dis}></label>
+        <label class="fl"><span>Título</span><input name="title" maxlength="160" value="${esc(p.title)}" ${dis}></label>
+        <label class="fl"><span>Texto</span><textarea name="body" rows="8" ${dis}>${esc(p.body)}</textarea><span class="help">{nombre} se reemplaza por el nombre de cada clienta. Si elegís un cupón, también podés usar {codigo}, {descuento} y {vence}.</span></label>
+        <label class="fl"><span>Prendas (hasta 8)</span><select name="products" multiple size="7" ${dis}>${d.products.map((x) => `<option value="${x.id}" ${p.product_ids.includes(x.id) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="help">Para elegir varias, mantené apretada la tecla Cmd o Ctrl. Las agotadas no salen en el email.</span></label>
+        <label class="fl"><span>Cupón</span><select name="coupon_code" ${dis}><option value="">Sin cupón</option>${[...new Set([...d.coupons, p.coupon_code].filter(Boolean))].map((x) => `<option ${x === p.coupon_code ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        <div class="row"><label class="fl"><span>Texto del botón</span><input name="button" maxlength="60" value="${esc(p.button)}" ${dis}></label>
+          <label class="fl"><span>Enlace del botón (opcional)</span><input name="link" value="${esc(p.link)}" placeholder="La portada de la tienda" ${dis}></label></div>
+        <label class="fl"><span>A quiénes</span><select name="segment" ${dis}><option value="">Todas las que aceptaron</option>${d.segments.map((s) => `<option value="${s.key}" ${s.key === p.segment ? 'selected' : ''}>${esc(s.label)} · ${esc(s.help)}</option>`).join('')}</select></label>
+        <label class="check"><input type="checkbox" name="include_unknown" ${p.include_unknown ? 'checked' : ''} ${dis}> <span>Sumar a las que no tienen el dato (el asunto empieza con “Publicidad”)</span></label>
+        <p id="prCount" class="small muted"></p><p class="err" id="prErr"></p>
+        <div class="actions">${draft ? `<button class="btn" type="submit">Guardar borrador</button><button class="btn primary" type="button" id="prSend" ${d.resend ? '' : 'disabled'}>Enviar…</button>${P ? '<button class="btn danger" type="button" id="prDel">Borrar</button>' : ''}`
+          : p.status === 'enviando' ? '<button class="btn" type="button" id="prPause">Pausar</button>' : p.status === 'pausada' ? '<button class="btn primary" type="button" id="prResume">Seguir enviando</button>' : ''}</div>
+      </form>
+      <div class="grid" style="align-content:start">
+        ${draft ? `<div class="card form"><h2>Prueba</h2><label class="fl"><span>Mandarme una prueba a</span><input id="prTo" type="email" value="${esc(localStorage.getItem('samadhi-test-to') || ME.email || '')}"></label><div class="actions"><button class="btn" type="button" id="prTest" ${d.resend ? '' : 'disabled'}>Mandar prueba</button></div></div>` : ''}
+        <div class="card"><h2>Vista previa</h2><div id="prBox"></div></div>
+      </div>
+    </div>`;
+  const f = $('#prForm');
+  const vals = () => ({ subject: f.subject.value, title: f.title.value, body: f.body.value, button: f.button.value, link: f.link.value, product_ids: [...f.products.selectedOptions].map((o) => Number(o.value)), coupon_code: f.coupon_code.value, segment: f.segment.value, include_unknown: f.include_unknown.checked });
+  const fail = (err) => { $('#prErr').textContent = err.message; };
+  let count = 0, t;
+  const refresh = async () => {
+    try {
+      const v = vals();
+      const [pv, au] = await Promise.all([api('/promos/preview', { method: 'POST', body: v }), draft ? api('/promos/audience', { method: 'POST', body: v }) : null]);
+      showEmail($('#prBox'), pv.subject, pv.html);
+      if (au) {
+        count = au.count;
+        const days = Math.ceil(count / d.dailyLimit);
+        $('#prCount').textContent = count ? `La reciben ${num(count)} clientas.${days > 1 ? ` Con el límite de ${num(d.dailyLimit)} por día, tarda unos ${num(days)} días.` : ''}` : 'Con esta selección no la recibe nadie.';
+      }
+      $('#prErr').textContent = '';
+    } catch (err) { fail(err); }
+  };
+  f.oninput = () => { clearTimeout(t); t = setTimeout(refresh, 500); };
+  refresh();
+  const save = async () => { const r = await api(id ? '/promos/' + id : '/promos', { method: id ? 'PUT' : 'POST', body: vals() }); id = r.id; return r; };
+  f.onsubmit = async (e) => { e.preventDefault(); if (!draft) return; try { await save(); toast('Borrador guardado'); navTo('promociones/' + id); } catch (err) { fail(err); } };
+  $('#prTest')?.addEventListener('click', async (e) => {
+    const to = $('#prTo').value.trim(); localStorage.setItem('samadhi-test-to', to); e.target.disabled = true;
+    try { await api('/promos/test', { method: 'POST', body: { ...vals(), to } }); toast(`Te la mandamos a ${to}`); } catch (err) { toast(err.message, true); }
+    e.target.disabled = false;
+  });
+  $('#prSend')?.addEventListener('click', async (e) => {
+    const btn = e.target;
+    try { await save(); await refresh(); } catch (err) { return fail(err); }
+    if (!count) return fail(new Error('Con esta selección no la recibe nadie.'));
+    const n = count;
+    confirmInline(btn, `Le llega a ${num(n)} clientas. Una vez que sale, no se puede deshacer.`, async () => { try { await api(`/promos/${id}/send`, { method: 'POST', body: { expected: n } }); toast('La promoción empezó a salir'); navTo('promociones'); } catch (err) { fail(err); } }, `Enviar a ${num(n)}`);
+  });
+  $('#prDel')?.addEventListener('click', (e) => confirmInline(e.target, 'El borrador se borra.', async () => { try { await api('/promos/' + id, { method: 'DELETE' }); toast('Borrador borrado'); navTo('promociones'); } catch (err) { fail(err); } }, 'Borrar'));
+  $('#prPause')?.addEventListener('click', async () => { try { await api(`/promos/${id}/pause`, { method: 'POST' }); viewPromos(id); } catch (err) { fail(err); } });
+  $('#prResume')?.addEventListener('click', async () => { try { await api(`/promos/${id}/send`, { method: 'POST', body: {} }); viewPromos(id); } catch (err) { fail(err); } });
 }
 
 // ── Configuración · Google Analytics y Tag Manager ───────

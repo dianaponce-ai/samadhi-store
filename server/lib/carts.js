@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS carts (
 );
 CREATE INDEX IF NOT EXISTS carts_email ON carts(email);
 `);
-for (const [table, col, def] of [['customers', 'marketing_opt_out', 'INTEGER NOT NULL DEFAULT 0'], ['orders', 'reminded_at', 'TEXT'], ['orders', 'pickup_reminded_at', 'TEXT'], ['orders', 'ready_at', 'TEXT']]) {
+for (const [table, col, def] of [['customers', 'marketing_opt_out', 'INTEGER NOT NULL DEFAULT 0'], ['customers', 'marketing_consent', 'INTEGER'], ['orders', 'reminded_at', 'TEXT'], ['orders', 'pickup_reminded_at', 'TEXT'], ['orders', 'ready_at', 'TEXT']]) {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 }
 
