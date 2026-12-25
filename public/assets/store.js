@@ -1081,6 +1081,7 @@ async function start() {
   route();
   handleLinks();
   setTimeout(cartNudge, 2500);
+  exitNotice();
 }
 
 // Links que llegan por email: ?carrito= (recuperar la bolsa) y ?reset= (nueva contraseña).
@@ -1126,6 +1127,62 @@ function cartNudge() {
     close();
     if (b.dataset.nudge === 'open') { co.step = 'bag'; openCart(); }
   });
+}
+// "Psst… no te vayas": aviso para quien está por irse. Aparece como mucho una vez cada 3 días por dispositivo.
+// Computadora: el mouse sale por arriba de la página (hacia las pestañas o la X).
+// Celular: el navegador no avisa que alguien se va, así que se usan dos señales: subir de golpe con el dedo después
+// de haber bajado (el gesto de buscar la barra del navegador) o volver a la tienda después de haberse ido a otra app.
+// No se toca el botón Atrás: trabarlo molesta y Google lo penaliza.
+function exitNotice() {
+  const KEY = 'samadhi-exit', DAYS = 3, touch = matchMedia('(hover: none)').matches;
+  try { if (Date.now() - Number(localStorage.getItem(KEY) || 0) < DAYS * 864e5) return; } catch {}
+  const pct = transferPct(), fitting = !!CAT.tryon?.enabled;
+  if (!pct && !fitting) return;
+  const since = Date.now(), off = new AbortController(), on = { signal: off.signal, passive: true };
+  const show = () => {
+    // Nunca encima de la bolsa, el pago, el probador u otro panel, ni a quien acaba de comprar.
+    if (Date.now() - since < 8000 || layerOpen() || co.order || off.signal.aborted) return;
+    off.abort();
+    try { localStorage.setItem(KEY, String(Date.now())); } catch {}
+    const perks = [fitting && 'del <b>probador virtual</b>', pct && `de nuestro <b>${pct}% OFF</b> en transferencia`].filter(Boolean).join(' y ');
+    const el = document.createElement('dialog');
+    el.className = 'exit';
+    el.tabIndex = -1;
+    el.setAttribute('aria-labelledby', 'exitTitle');
+    el.innerHTML = `<button class="exit-x" type="button" data-exit aria-label="Cerrar aviso"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+      <h2 class="it" id="exitTitle">Psst… no te vayas</h2>
+      <p>Seguí navegando y disfrutá ${perks}.</p>
+      <div class="exit-btns">${fitting ? '<button class="btn solid" type="button" data-exit="tryon">Ir al probador</button>' : ''}<button class="${fitting ? 'link-btn' : 'btn solid'}" type="button" data-exit>Seguir navegando</button></div>`;
+    el.addEventListener('close', () => el.remove());
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); });
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-exit]');
+      if (!b && e.target !== el) return;
+      el.close();
+      if (b?.dataset.exit === 'tryon') { closeAll(); openTryon(null); }
+    });
+    document.body.appendChild(el);
+    el.showModal();
+    el.focus();
+  };
+
+  document.documentElement.addEventListener('mouseleave', (e) => { if (!touch && e.clientY <= 8) show(); }, on);
+
+  let dragged = 0, deepest = 0, peak = window.scrollY, peakAt = 0;
+  window.addEventListener('touchstart', () => { dragged = 0; }, on);
+  window.addEventListener('touchmove', () => { dragged = Date.now(); }, on);
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY, now = Date.now();
+    deepest = Math.max(deepest, y);
+    if (y >= peak || now - peakAt > 500) { peak = y; peakAt = now; return; }
+    if (now - dragged < 1200 && deepest > innerHeight * 1.5 && peak - y > innerHeight * 0.8) show();
+  }, on);
+
+  let left = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) left = Date.now();
+    else if (touch && left && Date.now() - left > 5000) show();
+  }, on);
 }
 start();
 
