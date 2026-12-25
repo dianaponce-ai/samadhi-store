@@ -44,6 +44,8 @@ test('el catálogo trae todas las variantes visibles, sin repetir y con el preci
   assert.match(r.headers.get('content-type'), /xml/);
   const ids = [...x.matchAll(/<g:id>(.*?)<\/g:id>/g)].map((m) => m[1]);
   assert.equal(ids.length, cat.products.reduce((n, q) => n + q.variants.length, 0));
+  const ss27 = [...x.matchAll(/<g:custom_label_0>Tienda SS27</g)].length;
+  assert.equal(ss27, cat.products.filter((q) => q.isNew).reduce((n, q) => n + q.variants.length, 0));
   assert.equal(new Set(ids).size, ids.length);
   const item = x.split('<item>').find((i) => i.includes(`<g:id>sam-${p.variants[0].id}</g:id>`));
   assert.match(item, new RegExp(`<g:price>${p.variants[0].price}\\.00 ARS</g:price><g:sale_price>${p.variants[0].price - 1000}\\.00 ARS`));

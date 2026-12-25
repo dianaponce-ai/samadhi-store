@@ -39,6 +39,8 @@ export function productFeed() {
         tag('price', money(v.price)), v.promo ? tag('sale_price', money(v.promo)) : '',
         tag('color', v.color), tag('size', v.size), tag('gender', 'female'), tag('age_group', 'adult'),
         tag('product_type', p.categories.map((id) => catName.get(id)).filter(Boolean).join(' > ')),
+        // Los conjuntos SS27 de Meta filtran por esta etiqueta; los productos que venían de Tiendanube no la tienen.
+        tag('custom_label_0', p.isNew ? 'Tienda SS27' : 'Tienda'),
       ].join('')}</item>`);
     }
   }
