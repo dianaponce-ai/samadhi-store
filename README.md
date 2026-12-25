@@ -129,6 +129,8 @@ Recordatorios (revisados cada 10 minutos):
 
 Los dos emails de carrito traen el botón **Volver a mi bolsa** y el enlace visible: abre la tienda con las mismas prendas en la bolsa. La bolsa se guarda cuando la clienta inició sesión o escribió su email en el checkout. Si compra, si vacía la bolsa o si se da de baja con el link del pie, no le llegan más.
 
+**Precios:** cada prenda muestra primero el precio con transferencia y debajo el de tarjeta con las cuotas. Que las cuotas sean sin interés se comprueba en Configuración → Pagos.
+
 **Franja y descuento con fechas** (Panel → Promociones): una franja arriba de la tienda y, si se quiere, un % en todas las prendas. Empieza y termina sola en hora argentina, sin modificar los precios guardados (`server/lib/sale.js`).
 
 ## Conectar Lince (Dragonfish, de Zoo Logic)

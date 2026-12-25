@@ -64,7 +64,7 @@ export function publicCatalog() {
       domicilio: !!shipping.correoDomicilio,
       sucursal: !!shipping.correoSucursal && correoKeys.connected,
     },
-    payments: { installments: pay.installments || 1, transfer: pay.transferEnabled ? { discount: pay.transferDiscount || 0 } : null },
+    payments: { installments: pay.installments || 1, interestFree: pay.interestFree !== false, transfer: pay.transferEnabled ? { discount: pay.transferDiscount || 0 } : null },
     sale: sale?.text ? { text: sale.text, festive: sale.festive } : null,
     content: publicContent(),
     tracking: publicTracking(),

@@ -299,6 +299,7 @@ const DEFAULT_SETTINGS = {
   },
   payments: {
     installments: 3,
+    interestFree: true, // la tienda dice "sin interés"; que lo sean se activa en Mercado Pago
     transferEnabled: true,
     transferDiscount: 10,
     bankHolder: '',

@@ -716,6 +716,8 @@ async function viewSettings(part = 'tienda') {
       </div>
       <div class="card form" data-part="pagos"><h2>Transferencia y cuotas</h2>
         <label class="fl"><span>Cuotas máximas con Mercado Pago</span><input type="number" min="1" max="12" data-s="payments.installments" value="${pm.installments}"><span class="help">Que sean sin interés lo activás en tu cuenta de Mercado Pago (Promociones → Cuotas sin interés).</span></label>
+        <label class="check"><input type="checkbox" data-s="payments.interestFree" ${pm.interestFree !== false ? 'checked' : ''}> Mostrar "sin interés" en la tienda</label>
+        <div><button class="btn sm" type="button" id="mpCuotas">Comprobar en Mercado Pago</button><div class="small" id="mpCuotasRes" role="status" style="margin-top:6px"></div></div>
         <label class="check"><input type="checkbox" data-s="payments.transferEnabled" ${pm.transferEnabled ? 'checked' : ''}> Aceptar transferencia bancaria</label>
         <div class="row"><label class="fl"><span>Descuento por transferencia (%)</span><input type="number" min="0" max="50" data-s="payments.transferDiscount" value="${pm.transferDiscount}"></label>
           <label class="fl"><span>Horas para transferir</span><input type="number" min="1" data-s="payments.transferHours" value="${pm.transferHours}"></label></div>
@@ -734,6 +736,14 @@ async function viewSettings(part = 'tienda') {
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
   on('#copyWh', async () => { try { await navigator.clipboard.writeText($('#wh').value); toast('Dirección copiada'); } catch { $('#wh').select(); } });
   on('#testCorreo', async (e) => { e.target.disabled = true; try { const r = await api('/integrations/correo/test', { method: 'POST', body: { cp: $('#tcp').value } }); $('#testRes').textContent = `Una prenda: ${fmt(r.domicilio)} a domicilio${r.sucursal ? `, ${fmt(r.sucursal)} a sucursal` : ''} (${r.source === 'micorreo' ? 'en vivo' : 'lista de precios'})`; } catch (err) { $('#testRes').textContent = err.message; } e.target.disabled = false; });
+  on('#mpCuotas', async (e) => {
+    e.target.disabled = true;
+    try {
+      const r = await api('/integrations/mercadopago/cuotas');
+      $('#mpCuotasRes').textContent = r.cards.map((c) => `${c.card === 'visa' ? 'Visa' : 'Mastercard'}: ${c.free.length ? `${r.installments} cuotas sin interés en ${c.free.length} de ${c.issuers} bancos` : `${r.installments} cuotas con interés`}`).join(' · ');
+    } catch (err) { $('#mpCuotasRes').textContent = err.message; }
+    e.target.disabled = false;
+  });
   on('#clearCorreo', async () => {
     if (!confirm('¿Quitar las claves de MiCorreo? La tienda vuelve a cotizar con la lista de precios.')) return;
     try { await api('/integrations/correo', { method: 'DELETE' }); toast('Claves quitadas'); viewSettings(part); } catch (err) { toast(err.message, true); }

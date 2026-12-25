@@ -439,6 +439,11 @@ admin.put('/integrations/mercadopago', onlyAdmin, wrap(async (req, res) => {
   saveMpKeys({ accessToken, webhookSecret, account }, req.admin.email);
   res.json(mpKeysStatus());
 }));
+admin.get('/integrations/mercadopago/cuotas', onlyAdmin, wrap(async (req, res) => {
+  if (mpKeys.mock) throw new HttpError(409, 'Primero conectá Mercado Pago.');
+  try { res.json(await mp.interestFreeCheck(Math.max(2, Number(getSetting('payments').installments) || 3))); }
+  catch (e) { throw new HttpError(502, e.message); }
+}));
 admin.delete('/integrations/mercadopago', onlyAdmin, (req, res) => { clearMpKeys(); res.json(mpKeysStatus()); });
 admin.put('/integrations/correo', onlyAdmin, wrap(async (req, res) => {
   const t = (k) => String(req.body?.[k] || '').trim();

@@ -75,7 +75,11 @@ const avail = (v) => v.stock === null || v.stock > 0;
 const nowPrice = (p) => p.promo ?? p.price;
 const cuotas = () => (CAT.payments?.installments > 1 ? CAT.payments.installments : 0);
 const transferPct = () => CAT.payments?.transfer?.discount || 0;
-const instLine = (price) => (cuotas() ? `${cuotas()} cuotas sin interés de ${fmt(price / cuotas())}` : '');
+const sinInteres = () => (CAT.payments?.interestFree === false ? '' : ' sin interés');
+// Con interés, el valor de cada cuota lo define Mercado Pago: no se muestra.
+const instLine = (price) => (!cuotas() ? '' : sinInteres() ? `${cuotas()} cuotas sin interés de ${fmt(price / cuotas())}` : `Hasta ${cuotas()} cuotas con tarjeta de crédito`);
+// Mismo redondeo que el total del pedido.
+const transferPrice = (price) => price - Math.round(price * transferPct() / 100);
 const offPct = (p) => (p.promo ? Math.round((1 - p.promo / p.price) * 100) : 0);
 
 function prepare(cat) {
@@ -367,8 +371,9 @@ function cardHTML(p) {
   return `<button class="card ${p.inStock ? '' : 'out'}" data-p="${esc(p.slug)}">
     <div class="img">${imgTag(p, imgs[0], { color: firstColor })}${imgs[1] ? imgTag(p, imgs[1], { cls: 'alt', color: firstColor }) : ''}<div class="badges">${badges}</div><div class="quick">Ver prenda</div></div>
     <div class="nm">${esc(p.name)}</div>
-    <div class="meta-row"><div class="price money">${p.promo ? `<b>${fmt(p.promo)}</b><s>${fmt(p.price)}</s>` : `<b>${fmt(p.price)}</b>`}</div>
+    <div class="meta-row"><div class="price money">${transferPct() ? `<b>${fmt(transferPrice(nowPrice(p)))}</b><span class="how">con transferencia</span>` : `<b>${fmt(nowPrice(p))}</b>${p.promo ? `<s>${fmt(p.price)}</s>` : ''}`}</div>
     ${p.colors.length > 1 ? `<div class="dots" aria-label="${p.colors.length} colores">${p.colors.slice(0, 5).map((c) => `<span class="dot" title="${esc(c)}" style="background:${colorHex(c)}"></span>`).join('')}</div>` : ''}</div>
+    ${transferPct() ? `<div class="full">${p.promo ? `<s>${fmt(p.price)}</s> ` : ''}<span class="money">${fmt(nowPrice(p))}</span> con tarjeta de débito o crédito</div>` : ''}
     ${cuotas() && p.inStock ? `<div class="inst">${esc(instLine(nowPrice(p)))}</div>` : ''}
   </button>`;
 }
@@ -453,9 +458,10 @@ function renderModal() {
           <h3 id="pName" tabindex="-1">${esc(p.name)}</h3>
           <button class="fav ${fav ? 'on' : ''}" type="button" data-fav aria-pressed="${fav}" aria-label="${fav ? 'Sacar de' : 'Agregar a'} tus favoritos"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.1A4.4 4.4 0 0112 7.6a4.4 4.4 0 017.5 2.8c0 5.5-7.5 10.1-7.5 10.1z"/></svg></button>
         </div>
-        <div class="pdp-price money">${price < list ? `<s>${fmt(list)}</s>` : ''}<b>${fmt(price)}</b></div>
+        <div class="pdp-price money">${transferPct() ? `<b>${fmt(transferPrice(price))}</b><span class="how">con transferencia · ${transferPct()}% de descuento</span>` : `${price < list ? `<s>${fmt(list)}</s>` : ''}<b>${fmt(price)}</b>`}</div>
+        ${transferPct() ? `<div class="pdp-full">${price < list ? `<s class="money">${fmt(list)}</s> ` : ''}<b class="money">${fmt(price)}</b> con tarjeta de débito o crédito${cuotas() ? `<small>${esc(instLine(price))}</small>` : ''}</div>` : ''}
         <div class="pdp-tax">Precio sin impuestos nacionales: <span class="money">${fmt(price / 1.21)}</span></div>
-        <div class="payline">${cuotas() ? `<span>${esc(instLine(price))}</span>` : ''}${transferPct() ? `<span><b class="money">${fmt(price * (1 - transferPct() / 100))}</b> con transferencia (${transferPct()}% OFF)</span>` : ''}</div>
+        ${!transferPct() && cuotas() ? `<div class="payline"><span>${esc(instLine(price))}</span></div>` : ''}
         ${p.colors.length ? `<div class="pdp-opt"><div class="opt-label caps">Color: <b>${esc(color || '—')}</b></div><div class="swatches">${p.colors.map((c) => `<button class="sw ${c === color ? 'on' : ''} ${colorOk(c) ? '' : 'no'}" data-c="${esc(c)}" aria-label="${esc(c)}${colorOk(c) ? '' : ' (agotado)'}" title="${esc(c)}" style="background:${colorHex(c)}"></button>`).join('')}</div></div>` : ''}
         ${p.others.length > 1 ? `<div class="pdp-opt"><div class="opt-label caps">Opción: <b>${esc(other)}</b></div><div class="sizes">${p.others.map((o) => `<button class="sz ${o === other ? 'on' : ''}" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>` : ''}
         ${p.sizes.length ? `<div class="pdp-opt"><div class="opt-label caps"><span>Talle${size ? `: <b>${esc(size)}</b>` : ''}</span>${measures ? '<button class="link-btn" type="button" data-guide>Guía de talles</button>' : ''}</div>
@@ -480,7 +486,7 @@ function renderModal() {
       </div></div>
     </div>
     ${related.length ? `<section class="pdp-related"><h4 class="caps">También te puede gustar</h4><div class="pdp-rel-row">${related.map(cardHTML).join('')}</div></section>` : ''}
-    <div class="pdp-bar"><div><b>${esc(p.name)}</b><span class="money">${fmt(price)}</span></div><button class="btn solid" type="button" data-add-bar ${p.inStock ? '' : 'disabled'}>${ready ? 'Agregar a la bolsa' : p.inStock ? 'Elegí talle' : 'Agotado'}</button></div>`;
+    <div class="pdp-bar"><div><b>${esc(p.name)}</b><span class="money">${transferPct() ? `${fmt(transferPrice(price))} con transferencia` : fmt(price)}</span></div><button class="btn solid" type="button" data-add-bar ${p.inStock ? '' : 'disabled'}>${ready ? 'Agregar a la bolsa' : p.inStock ? 'Elegí talle' : 'Agotado'}</button></div>`;
   // Celular: los puntitos siguen a la foto visible.
   const g = $('#modal .pdp-gallery');
   if (g && images.length > 1) g.onscroll = () => { const i = Math.round(g.scrollLeft / g.clientWidth); $$('#modal .pdp-dots span').forEach((d, k) => d.classList.toggle('on', k === i)); };
@@ -563,6 +569,7 @@ function renderDrawer() {
       <div class="dfoot">
         ${savings() ? `<div class="tot save"><span>Ahorrás</span><span class="money">${fmt(savings())}</span></div>` : ''}
         <div class="tot big"><span>Subtotal</span><span class="money">${fmt(subtotal())}</span></div>
+        ${transferPct() ? `<div class="tot save"><span>Pagando con transferencia</span><span class="money">${fmt(transferPrice(subtotal()))}</span></div>` : ''}
         ${freeShipNote()}
         <button class="btn solid wide" id="toCheckout">Iniciar compra</button>
       </div>`;
@@ -598,7 +605,7 @@ function renderDrawer() {
       ${method === 'correo_sucursal' ? `<div class="fl"><label for="f-branch">Sucursal de Correo Argentino</label><select id="f-branch" name="branch">${co.branches.length ? '<option value="">Elegí la sucursal</option>' + co.branches.map((b) => `<option value="${esc(b.id)}" ${f.branch === b.id ? 'selected' : ''}>${esc(b.nombre)} · ${esc(b.direccion)}</option>`).join('') : '<option value="">Buscando sucursales…</option>'}</select>${err('branch')}</div>` : ''}
       <h4 class="caps">Pago</h4>
       <div class="ship-opts">
-        <label class="ship-opt"><input type="radio" name="payment" value="mercadopago" ${payWith === 'mercadopago' ? 'checked' : ''}><span>Mercado Pago<small>${cuotas() ? `Hasta ${cuotas()} cuotas sin interés · ` : ''}tarjetas, débito y dinero en cuenta</small></span><span></span></label>
+        <label class="ship-opt"><input type="radio" name="payment" value="mercadopago" ${payWith === 'mercadopago' ? 'checked' : ''}><span>Mercado Pago<small>${cuotas() ? `Hasta ${cuotas()} cuotas${sinInteres()} · ` : ''}tarjetas, débito y dinero en cuenta</small></span><span></span></label>
         ${transferPct() || CAT.payments?.transfer ? `<label class="ship-opt"><input type="radio" name="payment" value="transferencia" ${payWith === 'transferencia' ? 'checked' : ''}><span>Transferencia bancaria<small>Te mostramos el CBU al confirmar</small></span><span class="tag-off">${transferPct()}% OFF</span></label>` : ''}
       </div>
       <h4 class="caps">Cupón</h4>
@@ -613,7 +620,7 @@ function renderDrawer() {
       <div class="tot"><span>Envío</span><span class="money">${method ? (shipCost ? fmt(shipCost) : 'Sin cargo') : 'Elegí la entrega'}</span></div>
       <div class="tot big"><span>Total</span><span class="money">${fmt(total)}</span></div>
       <button class="btn solid wide" id="payBtn" ${co.busy ? 'disabled' : ''}>${co.busy ? 'Preparando tu pedido…' : payWith === 'transferencia' ? 'Confirmar pedido' : 'Pagar con Mercado Pago'}</button>
-      <div class="mp-note">${payWith === 'transferencia' ? 'Reservamos tus prendas mientras transferís' : `Pago seguro en Mercado Pago${cuotas() ? ` · hasta ${cuotas()} cuotas sin interés` : ''}`}</div>
+      <div class="mp-note">${payWith === 'transferencia' ? 'Reservamos tus prendas mientras transferís' : `Pago seguro en Mercado Pago${cuotas() ? ` · hasta ${cuotas()} cuotas${sinInteres()}` : ''}`}</div>
       <p class="note" style="text-align:center">Cómo cuidamos tus datos: ${privacyLink}</p>
       <button class="link-btn" id="backBag" style="justify-self:center">Volver a la bolsa</button>
     </div>`;
@@ -1004,7 +1011,9 @@ function bindGlobal() {
 
 function renderStatic() {
   const s = CAT.store || {};
-  $('#announce').textContent = s.announcement || 'Moda · Accesorios · Estilo';
+  // Si la franja de campaña ya habla de la transferencia, la barra de abajo no lo repite.
+  const says = (t) => /transferencia/i.test(t || '');
+  $('#announce').textContent = (says(CAT.sale?.text) ? (s.announcement || '').split(' · ').filter((t) => !says(t)).join(' · ') : s.announcement) || 'Moda · Accesorios · Estilo';
   // Franja de campaña (Panel → Promociones): aparece y se va sola con sus fechas.
   const star = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0c.35 3.6 2.4 5.65 6 6-3.6.35-5.65 2.4-6 6-.35-3.6-2.4-5.65-6-6 3.6-.35 5.65-2.4 6-6z"/></svg>';
   const bar = $('#saleBar');
@@ -1402,7 +1411,7 @@ function renderTryon() {
       ${tr.look.length ? '<button class="link-btn" type="button" data-unpick>Volver al look</button>' : ''}</div>`;
   const garment = p ? `<div class="tr-garment">
       <div class="tr-g-imgs">${imagesFor(p, tr.color).slice(0, own() ? 1 : 5).map((u, i) => `<button type="button" data-gimg="${i}" class="${i === tr.img ? 'on' : ''}" aria-label="Usar la foto ${i + 1}">${imgTag(p, u, { sizes: '72px' })}</button>`).join('')}</div>
-      <div><div class="caps" style="color:var(--suave)">Prenda</div><div class="tr-g-name">${esc(p.name)}</div><div class="money">${fmt(nowPrice(p))}</div>
+      <div><div class="caps" style="color:var(--suave)">Prenda</div><div class="tr-g-name">${esc(p.name)}</div><div class="money">${transferPct() ? `${fmt(transferPrice(nowPrice(p)))} con transferencia · ${fmt(nowPrice(p))} con tarjeta` : fmt(nowPrice(p))}</div>
       ${!own() && p.colors.length > 1 ? `<div class="tr-colors" aria-label="Color">${p.colors.map((c) => `<button type="button" class="sw ${c === tr.color ? 'on' : ''}" data-tcolor="${esc(c)}" title="${esc(c)}" aria-label="${esc(c)}" style="background:${colorHex(c)}"></button>`).join('')}<span class="tr-color-name">${esc(tr.color)}</span></div>` : ''}
       <button class="link-btn" type="button" data-repick>Cambiar de prenda</button></div></div>` : '';
   const privacy = own() ? 'Tu foto no sale de tu celular: el probador funciona en tu navegador y no la guardamos.' : `Tu foto se envía a ${iaName()} sólo para generar la imagen; la tienda no la guarda.`;

@@ -28,6 +28,17 @@ async function mp(method, path, body, idempotencyKey) {
   return data;
 }
 
+/** Bancos de Visa y Mastercard que hoy ofrecen `n` cuotas sin interés en esta cuenta (sólo consulta, no cobra nada). */
+export async function interestFreeCheck(n, amount = 100000) {
+  const cards = [];
+  for (const card of ['visa', 'master']) {
+    const rows = await mp('GET', `/v1/payment_methods/installments?amount=${amount}&payment_method_id=${card}`);
+    const seen = (Array.isArray(rows) ? rows : []).map((r) => ({ issuer: r.issuer?.name || card, cost: (r.payer_costs || []).find((c) => c.installments === n) })).filter((r) => r.cost);
+    cards.push({ card, issuers: seen.length, free: seen.filter((r) => Number(r.cost.installment_rate) === 0).map((r) => r.issuer), total: Math.max(0, ...seen.map((r) => Number(r.cost.total_amount) || 0)) });
+  }
+  return { installments: n, amount, cards };
+}
+
 /**
  * Crea la preferencia de pago y devuelve el link para pagar.
  * En modo prueba (sin MP_ACCESS_TOKEN) devuelve un link a la página de pago simulado.
