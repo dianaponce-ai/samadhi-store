@@ -82,7 +82,7 @@ export const DEFAULT_PRIVACY = `## Política de privacidad
 Acá te contamos qué datos tuyos usa la tienda online de **Samadhi Style**, para qué, con quién los compartimos y cómo podés pedir que los corrijamos o los borremos.
 
 ### Quién es responsable de tus datos
-Samadhi Style · [Razón social] · CUIT [completar] · [Domicilio del local], La Plata, Provincia de Buenos Aires. WhatsApp (0221) 5046554 · [email de contacto].
+Samadhi Style · La Plata, Provincia de Buenos Aires. WhatsApp (0221) 5046554 · samadhiboutique2026@gmail.com.
 
 ### Qué datos guardamos
 - **Si comprás:** nombre, email, teléfono, DNI, dirección de entrega, las prendas que elegiste y el estado del pago y del envío.
@@ -128,7 +128,7 @@ Usamos una cookie para mantener tu sesión iniciada, que dura hasta 30 días. Ad
 Guardamos los datos de tu cuenta mientras la tengas, y los de tus compras durante el tiempo que exigen las normas fiscales, contables y de defensa del consumidor. Cuando ya no hacen falta, los borramos.
 
 ### Tus derechos
-- Podés pedirnos ver, corregir, actualizar o borrar tus datos, sin costo. Escribinos por WhatsApp al (0221) 5046554 o a [email de contacto]. Para cuidarte, te vamos a pedir que acredites tu identidad.
+- Podés pedirnos ver, corregir, actualizar o borrar tus datos, sin costo. Escribinos por WhatsApp al (0221) 5046554 o a samadhiboutique2026@gmail.com. Para cuidarte, te vamos a pedir que acredites tu identidad.
 - Respondemos los pedidos de acceso dentro de los 10 días corridos, y los de corrección o borrado dentro de los 5 días hábiles.
 - Si la ley nos obliga a conservar algún dato, por ejemplo el de una factura, te lo vamos a avisar.
 - El titular de los datos personales tiene la facultad de ejercer el derecho de acceso a los mismos en forma gratuita a intervalos no inferiores a seis meses, salvo que se acredite un interés legítimo al efecto, conforme lo establecido en el artículo 14, inciso 3 de la Ley N° 25.326.
