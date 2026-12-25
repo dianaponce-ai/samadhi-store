@@ -2,6 +2,7 @@
 // ("Tenés un carrito esperándote") y recuperar la bolsa desde el link del email.
 import { db, all, get, run } from './db.js';
 import { randomToken, isEmail } from './util.js';
+import { priceNow } from './sale.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS carts (
@@ -32,8 +33,8 @@ export function saveCart({ email, name = '', customerId = null, items }) {
   const clean = (Array.isArray(items) ? items : []).map((i) => ({ variant_id: Number(i.variant_id), qty: Math.max(1, Math.min(20, Math.floor(Number(i.qty) || 1))) })).filter((i) => i.variant_id).slice(0, 40);
   let subtotal = 0;
   for (const i of clean) {
-    const v = get('SELECT COALESCE(promo_price, price) AS p FROM variants WHERE id = ?', i.variant_id);
-    if (v) subtotal += v.p * i.qty;
+    const v = get('SELECT price, promo_price FROM variants WHERE id = ?', i.variant_id);
+    if (v) subtotal += priceNow(v) * i.qty;
   }
   const ex = get("SELECT id, token, items FROM carts WHERE email = ? AND status = 'active' ORDER BY id DESC LIMIT 1", email);
   if (!clean.length) {
@@ -66,11 +67,11 @@ export function markCartsConverted(email, orderId) {
 /** Prendas del carrito con nombre, foto y precio actual (para el email y el panel). */
 export function cartItems(c) {
   return JSON.parse(c.items).map((i) => {
-    const v = get(`SELECT v.color, v.size, v.other, COALESCE(v.promo_price, v.price) AS price, v.stock, p.name, p.visible,
+    const v = get(`SELECT v.color, v.size, v.other, v.price, v.promo_price, v.stock, p.name, p.visible,
         (SELECT url FROM images WHERE product_id = p.id ORDER BY position LIMIT 1) AS image
       FROM variants v JOIN products p ON p.id = v.product_id WHERE v.id = ?`, i.variant_id);
     if (!v || !v.visible) return null;
-    return { name: v.name, variant_label: [v.color, v.size && `Talle ${v.size}`, v.other].filter(Boolean).join(' · '), qty: i.qty, unit_price: v.price, image: (v.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp'), stock: v.stock };
+    return { name: v.name, variant_label: [v.color, v.size && `Talle ${v.size}`, v.other].filter(Boolean).join(' · '), qty: i.qty, unit_price: priceNow(v), image: (v.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp'), stock: v.stock };
   }).filter(Boolean);
 }
 

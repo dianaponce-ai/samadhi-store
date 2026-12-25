@@ -1,5 +1,6 @@
 import { correoKeys } from './correo-keys.js';
 import { all, getSetting } from './db.js';
+import { promoOf, saleLive } from './sale.js';
 import { publicContent } from './content.js';
 import { publicTryon } from '../integrations/fashn.js';
 
@@ -26,8 +27,9 @@ export function publicCatalog() {
   const byP = (rows) => rows.reduce((m, r) => (ids.has(r.product_id) && (m[r.product_id] ||= []).push(r), m), {});
   const V = byP(variants), I = byP(images), C = byP(pcs);
 
+  const sale = saleLive(), pct = sale?.percent || 0;
   const out = products.map((p) => {
-    const vs = (V[p.id] || []).map((v) => ({ id: v.id, color: v.color, size: v.size, other: v.other, price: v.price, promo: v.promo_price, stock: v.stock }));
+    const vs = (V[p.id] || []).map((v) => ({ id: v.id, color: v.color, size: v.size, other: v.other, price: v.price, promo: promoOf(v, pct), stock: v.stock }));
     const minNow = Math.min(...vs.map((v) => v.promo ?? v.price));
     const ref = vs.find((v) => (v.promo ?? v.price) === minNow) || vs[0] || {};
     return {
@@ -63,6 +65,7 @@ export function publicCatalog() {
       sucursal: !!shipping.correoSucursal && correoKeys.connected,
     },
     payments: { installments: pay.installments || 1, transfer: pay.transferEnabled ? { discount: pay.transferDiscount || 0 } : null },
+    sale: sale?.text ? { text: sale.text, festive: sale.festive } : null,
     content: publicContent(),
     tracking: publicTracking(),
     tryon: publicTryon(),

@@ -27,6 +27,7 @@ import * as probador from '../lib/probador.js';
 import * as clothSeg from '../lib/cloth-seg.js';
 import * as tryonMail from '../lib/tryon-mail.js';
 import * as promos from '../lib/promos.js';
+import { saleSettings, saleLive, saveSale, todayAR } from '../lib/sale.js';
 import { newOrders } from '../lib/new-orders.js';
 import * as fotosTn from '../lib/fotos-tn.js';
 
@@ -708,6 +709,8 @@ admin.get('/tryon/mask/:id', wrap(async (req, res) => {
 }));
 
 // ── Promociones por email ──────────────────────────────────────
+admin.get('/sale', onlyAdmin, (req, res) => res.json({ ...saleSettings(), live: !!saleLive(), today: todayAR() }));
+admin.put('/sale', onlyAdmin, (req, res) => { const s = saveSale(req.body); invalidateCatalog(); res.json(s); });
 admin.get('/promos', onlyAdmin, (req, res) => res.json(promos.overview()));
 admin.get('/promos/:id', onlyAdmin, (req, res) => res.json(promos.campaign(int(req.params.id))));
 admin.post('/promos', onlyAdmin, (req, res) => res.json(promos.saveCampaign(null, req.body)));

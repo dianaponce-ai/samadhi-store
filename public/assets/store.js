@@ -1005,6 +1005,10 @@ function bindGlobal() {
 function renderStatic() {
   const s = CAT.store || {};
   $('#announce').textContent = s.announcement || 'Moda · Accesorios · Estilo';
+  // Franja de campaña (Panel → Promociones): aparece y se va sola con sus fechas.
+  const star = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0c.35 3.6 2.4 5.65 6 6-3.6.35-5.65 2.4-6 6-.35-3.6-2.4-5.65-6-6 3.6-.35 5.65-2.4 6-6z"/></svg>';
+  const bar = $('#saleBar');
+  if (bar) { bar.hidden = !CAT.sale; if (CAT.sale) bar.innerHTML = `<div class="wrap">${CAT.sale.festive ? star : ''}<span>${esc(CAT.sale.text)}</span>${CAT.sale.festive ? star : ''}</div>`; }
   $('#year').textContent = new Date().getFullYear();
   const social = [];
   if (s.instagram) social.push(`<li><a href="https://instagram.com/${esc(s.instagram.replace('@', ''))}" target="_blank" rel="noopener">Instagram · @${esc(s.instagram.replace('@', ''))}</a></li>`);

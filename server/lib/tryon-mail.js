@@ -1,5 +1,6 @@
 // Email "Lo que te probaste": se lo manda el equipo a una clienta desde el panel,
 // con las prendas que se probó en el probador virtual y, si quiere, un código de descuento de un solo uso.
+import { promoOf } from './sale.js';
 import { db, all, get, run, getSetting, setSetting } from './db.js';
 import { config } from './config.js';
 import { HttpError } from './util.js';
@@ -29,7 +30,7 @@ function productsFor(ids) {
       || get('SELECT MIN(price) price, MIN(COALESCE(promo_price, price)) now FROM variants WHERE product_id = ?', id);
     const image = get('SELECT url FROM images WHERE product_id = ? ORDER BY position LIMIT 1', id)?.url || '';
     const inStock = !!get('SELECT 1 FROM variants WHERE product_id = ? AND (stock IS NULL OR stock > 0)', id);
-    return { product_id: id, name: p.name, price: v?.price || 0, promo: v && v.now < v.price ? v.now : null, image, url: `/#p/${p.slug}`, visible: !!p.visible, inStock };
+    return { product_id: id, name: p.name, price: v?.price || 0, promo: v?.price ? promoOf({ price: v.price, promo_price: v.now }) : null, image, url: `/#p/${p.slug}`, visible: !!p.visible, inStock };
   }).filter(Boolean);
 }
 

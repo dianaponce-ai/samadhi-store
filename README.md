@@ -129,6 +129,8 @@ Recordatorios (revisados cada 10 minutos):
 
 Los dos emails de carrito traen el botón **Volver a mi bolsa** y el enlace visible: abre la tienda con las mismas prendas en la bolsa. La bolsa se guarda cuando la clienta inició sesión o escribió su email en el checkout. Si compra, si vacía la bolsa o si se da de baja con el link del pie, no le llegan más.
 
+**Franja y descuento con fechas** (Panel → Promociones): una franja arriba de la tienda y, si se quiere, un % en todas las prendas. Empieza y termina sola en hora argentina, sin modificar los precios guardados (`server/lib/sale.js`).
+
 ## Conectar Lince (Dragonfish, de Zoo Logic)
 
 El local manda: la tienda toma stock (y si querés, precios) de Dragonfish y lo cruza por **Artículo + Color + Talle** con el campo *Artículo* de cada producto (ya viene cargado desde Tiendanube, ej. `S27VE66`). Las ventas web pagadas se descuentan hasta que se marcan como cargadas en Lince, para no vender dos veces la misma prenda.

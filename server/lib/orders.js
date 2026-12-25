@@ -1,4 +1,5 @@
 import { announcePaid } from './new-orders.js';
+import { priceNow } from './sale.js';
 import { all, get, run, tx, getSetting, setSetting } from './db.js';
 import { HttpError, randomToken, isEmail, digits, fmtARS } from './util.js';
 import { invalidateCatalog } from './catalog.js';
@@ -59,7 +60,7 @@ export function priceCart(rawItems) {
     }
     items.push({
       product_id: v.product_id, variant_id: v.id, name: v.name, variant_label: variantLabel(v), sku: v.sku,
-      image: v.image || '', unit_price: v.promo_price ?? v.price, list_price: v.price, qty,
+      image: v.image || '', unit_price: priceNow(v), list_price: v.price, qty,
       free_shipping: !!v.free_shipping, weight_kg: v.weight_kg, height_cm: v.height_cm, width_cm: v.width_cm, depth_cm: v.depth_cm,
     });
   }

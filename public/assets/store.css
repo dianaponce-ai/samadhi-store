@@ -621,3 +621,9 @@ footer ul button { font-size: 13px; text-align: left; }
 .chip.on { background: var(--oliva); border-color: var(--oliva); }
 footer { border-top: 2px solid var(--oliva); }
 ::selection { background: var(--oliva); color: var(--marfil); }
+
+/* Franja de campaña: arriba de todo, clara y finita, con dos estrellas si es de Navidad */
+.salebar { background: var(--marfil); color: var(--tinta); border-bottom: 1px solid var(--linea); }
+.salebar[hidden] { display: none; }
+.salebar .wrap { display: flex; align-items: center; justify-content: center; gap: 12px; padding-block: 7px; text-align: center; font-family: var(--serif); font-style: italic; font-size: 16px; line-height: 1.3; text-wrap: balance; }
+.salebar svg { width: 9px; height: 9px; flex: none; fill: #a8884e; }

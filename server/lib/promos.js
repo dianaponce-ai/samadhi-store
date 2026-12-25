@@ -9,6 +9,7 @@ import { resendBatch, resendSend } from '../integrations/resend.js';
 import { renderPromo } from './email-templates.js';
 import { replyAddress, storeCtx, unsubscribeLink } from './mail.js';
 import { customerTable, SEGMENTS } from './insights.js';
+import { promoOf, todayAR } from './sale.js';
 import './carts.js'; // crea las columnas de consentimiento y baja
 
 db.exec(`
@@ -43,6 +44,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS promo_recipients_uniq ON promo_recipients(prom
 CREATE INDEX IF NOT EXISTS promo_recipients_status ON promo_recipients(status);
 `);
 
+if (!db.prepare('PRAGMA table_info(promos)').all().some((c) => c.name === 'send_until')) db.exec("ALTER TABLE promos ADD COLUMN send_until TEXT NOT NULL DEFAULT ''");
+
 const BATCH = 50;
 const PER_RUN = 100; // por vuelta de las tareas (cada 10 minutos)
 export const DEFAULT_DAILY = 80; // el plan gratis de Resend permite 100 por día en total
@@ -50,24 +53,30 @@ const dailyLimit = () => Number(getSetting('promos').dailyLimit) || DEFAULT_DAIL
 const clean = (s, n) => String(s ?? '').trim().slice(0, n);
 const mustGet = (id) => { const p = get('SELECT * FROM promos WHERE id = ?', id); if (!p) throw new HttpError(404, 'No encontramos esa promoción.'); return p; };
 
+// Grupos sólo para promociones, además de los del CRM. Primero las que compraron hace menos, por si el límite no alcanza para todas.
+const GROUPS = { ...SEGMENTS, una_sola: { label: 'Una sola compra en total', help: 'compraron una vez, sin importar cuándo; salen primero las más recientes' } };
 /** Quiénes la reciben: aceptaron promociones y no se dieron de baja. Con include_unknown, también las que no tienen el dato. */
 export function audience({ segment = '', include_unknown = 0 } = {}) {
   const people = all('SELECT id, email, name, phone, created_at, marketing_opt_out, marketing_consent FROM customers');
   const out = new Set(all('SELECT email FROM email_optouts').map((r) => r.email));
   const ok = new Set(people.filter((c) => !c.marketing_opt_out && !out.has(c.email) && isEmail(c.email)
     && (Number(c.marketing_consent) === 1 || (Number(include_unknown) && c.marketing_consent == null))).map((c) => c.email));
-  if (!SEGMENTS[segment]) return people.filter((c) => ok.has(c.email)).map((c) => ({ email: c.email, name: c.name }));
+  if (!GROUPS[segment]) return people.filter((c) => ok.has(c.email)).map((c) => ({ email: c.email, name: c.name }));
   return customerTable(people, all('SELECT email, name, phone, total, status, paid_at, created_at FROM orders'))
-    .filter((c) => c.segment === segment && ok.has(c.email)).map((c) => ({ email: c.email, name: c.name }));
+    .filter((c) => (segment === 'una_sola' ? c.orders === 1 : c.segment === segment) && ok.has(c.email))
+    .sort((a, b) => String(b.last_paid || '').localeCompare(String(a.last_paid || ''))).map((c) => ({ email: c.email, name: c.name }));
 }
 
 function fields(b = {}) {
   const link = clean(b.link, 500);
   if (link && !/^(https:\/\/|\/)/.test(link)) throw new HttpError(422, 'El enlace del botón tiene que empezar con https:// o con /.');
+  const until = String(b.send_until || '');
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new HttpError(422, 'Revisá la fecha de último día de envío.');
   return {
+    send_until: until,
     subject: clean(b.subject, 160), title: clean(b.title, 160), body: clean(b.body, 5000), button: clean(b.button, 60), link,
     product_ids: JSON.stringify((Array.isArray(b.product_ids) ? b.product_ids : []).map(Number).filter(Boolean).slice(0, 8)),
-    coupon_code: clean(b.coupon_code, 40), segment: SEGMENTS[b.segment] ? b.segment : '', include_unknown: b.include_unknown ? 1 : 0,
+    coupon_code: clean(b.coupon_code, 40), segment: GROUPS[b.segment] ? b.segment : '', include_unknown: b.include_unknown ? 1 : 0,
   };
 }
 
@@ -81,7 +90,7 @@ function content(p) {
     if (!x) return null;
     const v = get('SELECT MIN(price) AS price, MIN(COALESCE(promo_price, price)) AS now FROM variants WHERE product_id = ? AND (stock IS NULL OR stock > 0)', id);
     if (!v?.price) return null; // agotada: no se ofrece
-    return { name: x.name, price: v.price, promo: v.now < v.price ? v.now : null, image: get('SELECT url FROM images WHERE product_id = ? ORDER BY position LIMIT 1', id)?.url || '', url: `/${q}#p/${x.slug}` };
+    return { name: x.name, price: v.price, promo: promoOf({ price: v.price, promo_price: v.now }), image: get('SELECT url FROM images WHERE product_id = ? ORDER BY position LIMIT 1', id)?.url || '', url: `/${q}#p/${x.slug}` };
   }).filter(Boolean);
   const url = p.link ? (p.link.startsWith('/') ? config.publicUrl + p.link : p.link) : `${config.publicUrl}/${q}`;
   return { items, url, coupon: coupon ? { code: coupon.code, kind: coupon.kind, value: coupon.value, ends_label: coupon.ends_at ? dayLabel(coupon.ends_at) : '' } : null };
@@ -124,7 +133,7 @@ export function overview() {
     SUM(CASE WHEN marketing_consent IS NULL THEN 1 ELSE 0 END) AS unknown FROM customers`);
   return {
     promos: all('SELECT * FROM promos ORDER BY id DESC LIMIT 50').map(view),
-    segments: Object.entries(SEGMENTS).map(([key, s]) => ({ key, label: s.label, help: s.help })),
+    segments: Object.entries(GROUPS).map(([key, s]) => ({ key, label: s.label, help: s.help })),
     products: all('SELECT id, name FROM products WHERE visible = 1 ORDER BY name'),
     coupons: all("SELECT code FROM coupons WHERE active = 1 AND (ends_at IS NULL OR ends_at = '' OR ends_at >= date('now', '-3 hours')) AND max_uses IS NULL ORDER BY id DESC LIMIT 50").map((x) => x.code),
     consent: { total: Number(c.total), yes: Number(c.yes) || 0, no: Number(c.no) || 0, unknown: Number(c.unknown) || 0 },
@@ -158,10 +167,12 @@ export function pauseCampaign(id) {
   return campaign(id);
 }
 
+const expired = (p) => !!p.send_until && todayAR() > p.send_until;
 /** Empieza (o retoma) el envío. `expected` es la cantidad que la persona vio y confirmó. */
 export async function startCampaign(id, expected) {
   const p = mustGet(id);
   requireText(p); requireResend();
+  if (expired(p)) throw new HttpError(409, 'El último día de envío ya pasó.');
   if (p.status === 'borrador') {
     if (p.coupon_code && !content(p).coupon) throw new HttpError(409, 'El cupón de esta promoción ya no está activo.');
     const people = audience(p);
@@ -212,6 +223,8 @@ export async function sendCampaigns() {
   if (!config.mail.resendKey) return 0;
   let sent = 0;
   for (const p of all("SELECT * FROM promos WHERE status = 'enviando' ORDER BY id")) {
+    // Pasó el último día: las que faltaban no la reciben (un saludo o un descuento vencido no sirve).
+    if (expired(p)) run("UPDATE promo_recipients SET status = 'vencida' WHERE promo_id = ? AND status = 'pendiente'", p.id);
     const shared = content(p);
     while (sent < PER_RUN && get('SELECT status FROM promos WHERE id = ?', p.id).status === 'enviando') {
       const claim = claimBatch(p.id, Math.min(BATCH, PER_RUN - sent, dailyLimit() - sentToday()));
