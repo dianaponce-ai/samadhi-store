@@ -313,10 +313,11 @@ const DEFAULT_SETTINGS = {
     orderPrefix: 'S',
     nextOrderNumber: 1001,
   },
-  // Medición de la tienda: Google Analytics 4 y Google Tag Manager (se cargan en la vidriera si hay ID).
+  // Medición de la tienda: Google Analytics 4, Google Tag Manager y píxel de Meta (se cargan en la vidriera si hay ID).
   tracking: {
     ga4Id: '',
     gtmId: '',
+    metaPixelId: '',
     ecommerce: true,
   },
 };

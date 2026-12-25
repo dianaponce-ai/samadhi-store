@@ -1233,6 +1233,10 @@ async function viewTracking() {
           <span class="help">En Analytics: Administrar → Flujos de datos → Web → ID de medición.</span></label>
         <label class="fl"><span>Google Tag Manager · ID del contenedor ${on(t.gtmId)}</span><input name="gtmId" value="${esc(t.gtmId)}" placeholder="GTM-AB12CDE" autocomplete="off" spellcheck="false">
           <span class="help">En Tag Manager, arriba a la derecha del contenedor. Sirve para sumar el píxel de Meta, TikTok o Google Ads sin tocar la tienda.</span></label>
+        <label class="fl"><span>Píxel de Meta · ID del conjunto de datos ${on(t.metaPixelId)}</span><input name="metaPixelId" value="${esc(t.metaPixelId || '')}" placeholder="123456789012345" inputmode="numeric" autocomplete="off" spellcheck="false">
+          <span class="help">En Meta: Administrador de eventos → Conjuntos de datos. Si ya lo cargás desde Tag Manager, dejalo vacío para no contar doble.</span></label>
+        <div class="fl"><span>Catálogo para Meta y Google Merchant Center</span><input readonly value="${esc(location.origin)}/api/catalogo.xml" onclick="this.select()">
+          <span class="help">Pegá esta dirección como origen de datos programado. Lleva precios, fotos y stock al día.</span></div>
         <label class="check"><input type="checkbox" name="ecommerce" ${t.ecommerce !== false ? 'checked' : ''}> Mandar los eventos de compra (ver prenda, sumar a la bolsa, iniciar compra y compra)</label>
         <div class="notice" style="font-size:13px">Si Google Analytics ya está configurado dentro de tu contenedor de Tag Manager, dejá vacío el ID de Analytics para no contar dos veces cada visita.</div>
         <p class="err" id="trkErr"></p>
@@ -1259,7 +1263,7 @@ async function viewTracking() {
   $('#trkForm').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target; $('#trkErr').textContent = '';
-    try { await api('/tracking', { method: 'PUT', body: { ga4Id: f.ga4Id.value, gtmId: f.gtmId.value, ecommerce: f.ecommerce.checked } }); toast('Medición guardada'); viewTracking(); }
+    try { await api('/tracking', { method: 'PUT', body: { ga4Id: f.ga4Id.value, gtmId: f.gtmId.value, metaPixelId: f.metaPixelId.value, ecommerce: f.ecommerce.checked } }); toast('Medición guardada'); viewTracking(); }
     catch (err) { $('#trkErr').textContent = err.message; }
   };
 }

@@ -18,8 +18,20 @@
       "destination": "/api/index"
     },
     {
+      "source": "/fotos/(.*)",
+      "destination": "/api/index"
+    },
+    {
       "source": "/admin",
       "destination": "/admin/index.html"
+    },
+    {
+      "source": "/productos/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!api/|uploads/|admin)[^.]*)",
+      "destination": "/api/index"
     }
   ],
   "headers": [
@@ -33,7 +45,22 @@
       ]
     },
     {
+      "source": "/(admin|api|pedido|pago-simulado)(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?<vercel>.*\\.vercel\\.app)"
+        }
+      ],
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -45,7 +72,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 300,
-      "includeFiles": "{data/import/**,public/probador/prendas.json,public/probador/planas.json,server/**}"
+      "includeFiles": "{data/import/**,public/index.html,public/probador/prendas.json,public/probador/planas.json,server/**}"
     }
   },
   "crons": [

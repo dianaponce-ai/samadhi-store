@@ -14,6 +14,7 @@ import { escapeHtml } from '../lib/util.js';
 import { saveReceipt, RECEIPT_LIMIT, RECEIPT_EXT } from '../lib/receipts.js';
 import * as content from '../lib/content.js';
 import * as tryon from '../integrations/fashn.js';
+import { productFeed } from '../lib/storefront.js';
 import { notifyOrder, notifyStaff, orderCtx } from '../lib/mail.js';
 
 export const store = Router();
@@ -22,6 +23,12 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 store.get('/catalog', (req, res) => {
   res.set('Cache-Control', 'public, max-age=60');
   res.json(publicCatalog());
+});
+
+// Catálogo para Meta (Administrador de ventas) y Google Merchant Center: lo leen solos según la frecuencia que se elija ahí.
+store.get('/catalogo.xml', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300, s-maxage=900');
+  res.type('application/xml').send(productFeed());
 });
 
 // IDs de Google Analytics / Tag Manager para páginas sueltas (seguimiento del pedido).

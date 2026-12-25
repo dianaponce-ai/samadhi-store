@@ -1,4 +1,4 @@
-// Medición de la tienda: carga Google Tag Manager y/o Google Analytics 4 con los IDs que se cargan en
+// Medición de la tienda: carga Google Tag Manager, Google Analytics 4 y/o el píxel de Meta con los IDs que se cargan en
 // Panel → Configuración → Medición, y manda los eventos de compra (ver prenda, sumar a la bolsa, iniciar compra, compra).
 const W = window;
 W.dataLayer = W.dataLayer || [];
@@ -11,7 +11,7 @@ function addScript(src) {
 }
 
 export function loadTracking(t) {
-  if (cfg || !t || (!t.gtmId && !t.ga4Id)) return;
+  if (cfg || !t || (!t.gtmId && !t.ga4Id && !t.metaPixelId)) return;
   cfg = t;
   if (/^GTM-[A-Z0-9]+$/.test(t.gtmId || '')) {
     W.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
@@ -23,10 +23,30 @@ export function loadTracking(t) {
     W.gtag('config', t.ga4Id);
     addScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(t.ga4Id));
   }
+  if (/^\d{10,20}$/.test(t.metaPixelId || '')) {
+    if (!W.fbq) {
+      const f = W.fbq = W._fbq = function () { f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments); };
+      f.push = f; f.loaded = true; f.version = '2.0'; f.queue = [];
+      f.disablePushState = true; // la tienda cambia la dirección al abrir una prenda: eso ya se avisa como ViewContent
+      addScript('https://connect.facebook.net/en_US/fbevents.js');
+    }
+    W.fbq('init', t.metaPixelId);
+    W.fbq('track', 'PageView');
+  }
 }
 
 export async function loadTrackingFromApi() {
   try { const r = await fetch('/api/tracking'); if (r.ok) loadTracking(await r.json()); } catch {}
+}
+
+// Los mismos eventos con los nombres de Meta. Los content_ids son los del catálogo (/api/catalogo.xml).
+const META = { view_item: 'ViewContent', add_to_cart: 'AddToCart', begin_checkout: 'InitiateCheckout', purchase: 'Purchase' };
+function trackMeta(event, p) {
+  if (!cfg.metaPixelId || !W.fbq || !META[event]) return;
+  const items = (p.items || []).filter((i) => i.item_id);
+  const data = { currency: p.currency, value: p.value, content_type: 'product', content_ids: items.map((i) => i.item_id), contents: items.map((i) => ({ id: i.item_id, quantity: i.quantity || 1, item_price: i.price })) };
+  if (items.length === 1) data.content_name = items[0].item_name;
+  if (p.transaction_id) W.fbq('track', META[event], data, { eventID: 'pedido-' + p.transaction_id }); else W.fbq('track', META[event], data);
 }
 
 /** Evento de comercio electrónico con el formato de GA4 (view_item, add_to_cart, begin_checkout, purchase). */
@@ -35,6 +55,7 @@ export function track(event, params = {}) {
   const ecommerce = { currency: 'ARS', ...params };
   if (cfg.gtmId) { W.dataLayer.push({ ecommerce: null }); W.dataLayer.push({ event, ecommerce }); }
   if (cfg.ga4Id && W.gtag) W.gtag('event', event, ecommerce);
+  trackMeta(event, ecommerce);
 }
 
 // La compra se avisa una sola vez por pedido (aunque la clienta vuelva a abrir el link).
@@ -44,6 +65,6 @@ export function trackPurchaseOnce(order) {
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch {}
   track('purchase', {
     transaction_id: order.number, value: order.total, shipping: order.shippingCost || 0, discount: order.discount || 0,
-    items: (order.items || []).map((i) => ({ item_name: i.name, item_variant: i.variant_label, price: i.unit_price, quantity: i.qty })),
+    items: (order.items || []).map((i) => ({ item_id: i.variant_id ? 'sam-' + i.variant_id : undefined, item_name: i.name, item_variant: i.variant_label, price: i.unit_price, quantity: i.qty })),
   });
 }

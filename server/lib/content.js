@@ -36,7 +36,14 @@ export function saveContent(b) {
     reviewsMinRating: b.reviewsMinRating === undefined ? cur.reviewsMinRating : Math.min(5, Math.max(0, Number(b.reviewsMinRating) || 0)),
   });
 }
-export const publicContent = () => { const c = contentSettings(); return { faq: c.faq, terms: c.terms, returns: c.returns, privacy: c.privacy, reviews: c.reviewsEnabled }; };
+// La política dice la verdad según lo que esté conectado en Panel → Medición.
+const NO_ADS = 'Hoy no usamos cookies de publicidad ni de medición.';
+function privacyText(text) {
+  const t = getSetting('tracking');
+  const who = [(t.ga4Id || t.gtmId) && 'Google', t.metaPixelId && 'Meta (Facebook e Instagram)'].filter(Boolean).join(' y ');
+  return who ? text.replace(NO_ADS, `También usamos cookies de medición y de publicidad de ${who}: registran qué páginas y prendas ves, qué sumás a la bolsa y si comprás, para saber qué anuncios funcionan y mostrarte publicidad de la tienda.`) : text;
+}
+export const publicContent = () => { const c = contentSettings(); return { faq: c.faq, terms: c.terms, returns: c.returns, privacy: privacyText(c.privacy), reviews: c.reviewsEnabled }; };
 
 // ── Seguir mi pedido ──
 const cleanNumber = (n) => String(n || '').toUpperCase().replace(/\s+/g, '').replace(/^#/, '');

@@ -13,7 +13,7 @@ export const invalidateCatalog = () => { cache = null; };
 /** Catálogo público: solo productos visibles, con variantes, fotos y categorías. */
 export function publicTracking() {
   const t = getSetting('tracking');
-  return { ga4Id: t.ga4Id || '', gtmId: t.gtmId || '', ecommerce: t.ecommerce !== false };
+  return { ga4Id: t.ga4Id || '', gtmId: t.gtmId || '', metaPixelId: t.metaPixelId || '', ecommerce: t.ecommerce !== false };
 }
 
 export function publicCatalog() {

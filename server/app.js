@@ -10,6 +10,7 @@ import { admin } from './routes/admin.js';
 import { webhooks } from './routes/webhooks.js';
 import { auth, account } from './routes/account.js';
 import { linceAgent } from './routes/lince.js';
+import { storePage } from './lib/storefront.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -44,9 +45,25 @@ app.get('/uploads/*name', (req, res, next) => {
   if (!f) return next();
   res.set('Content-Type', f.type).set('Cache-Control', 'public, max-age=2592000, s-maxage=31536000, immutable').send(f.data);
 });
+// Las mismas fotos en JPEG, para los catálogos de Meta y Google (Meta no acepta WebP).
+app.get('/fotos/*name', async (req, res, next) => {
+  const f = readStoredFile([].concat(req.params.name).join('/').replace(/\.jpg$/, ''));
+  if (!f) return next();
+  try {
+    const { default: sharp } = await import('sharp');
+    const jpg = await sharp(f.data).flatten({ background: '#ffffff' }).jpeg({ quality: 86 }).toBuffer();
+    res.set('Cache-Control', 'public, max-age=2592000, s-maxage=31536000, immutable').type('jpeg').send(jpg);
+  } catch (err) { next(err); }
+});
 app.use('/uploads', express.static(path.join(config.dataDir, 'uploads'), { maxAge: '30d', immutable: true }));
 app.use('/admin', express.static(path.join(ROOT, 'admin'), { index: 'index.html' }));
 app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
+
+// Direcciones de la tienda anterior (Tiendanube): las usan los anuncios, Google y los enlaces compartidos.
+// La prenda sale con sus datos ya escritos; cualquier otra dirección abre la tienda y store.js busca la categoría.
+const sendStore = (res, slug) => res.set('Cache-Control', 'public, max-age=0, s-maxage=300').type('html').send(storePage(slug).html);
+app.get(['/productos/:slug', '/productos/:slug/'], (req, res) => sendStore(res, req.params.slug));
+app.get(/^\/(?!api\/|uploads\/|admin(?:\/|$))[^.]*$/, (req, res) => sendStore(res));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'No existe esa ruta.' }));
 

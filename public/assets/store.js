@@ -7,8 +7,11 @@ const fmt = (n) => '$ ' + Math.round(n || 0).toLocaleString('es-AR');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Medición (Google Analytics / Tag Manager): se carga solo si hay un ID cargado en el panel.
 let GA_TRK = null;
-const gaTrack = (event, params) => { try { GA_TRK?.track(event, params); } catch {} };
-const gaItem = (p, v, qty = 1) => ({ item_id: String(p.ref || p.id), item_name: p.name, item_variant: v ? [v.color, v.size, v.other].filter(Boolean).join(' / ') : undefined, price: v ? (v.promo ?? v.price) : (p.promo ?? p.price), quantity: qty });
+// Quien llega de un anuncio abre la prenda antes de que cargue la medición: esos eventos esperan en gaWait.
+let gaWait = [];
+const gaTrack = (event, params) => { if (!GA_TRK) { gaWait?.push([event, params]); return; } try { GA_TRK.track(event, params); } catch {} };
+const feedId = (v) => 'sam-' + v.id; // el mismo identificador que en /api/catalogo.xml
+const gaItem = (p, v, qty = 1) => ({ item_id: feedId(v || p.variants.find(avail) || p.variants[0]), item_name: p.name, item_variant: v ? [v.color, v.size, v.other].filter(Boolean).join(' / ') : undefined, price: v ? (v.promo ?? v.price) : (p.promo ?? p.price), quantity: qty });
 
 // ── Fotos ────────────────────────────────────────────────
 const sized = (u, w) => (u && LOCAL_TN.test(u) ? sizedLocal(u, w) : u && u.includes('mitiendanube.com') ? u.replace(/-1024-1024\.(webp|jpg|png)$/, w >= 1024 ? '-1024-1024.$1' : `-${w}-0.$1`) : u);
@@ -411,7 +414,7 @@ function openProduct(slug, push = true) {
   $('#modal').classList.add('on');
   window.scrollTo({ top: 0, behavior: 'instant' });
   setTimeout(() => $('#pName')?.focus({ preventScroll: true }), 80); // el foco va al nombre, no a la miga de pan
-  if (push) safeHash(`#p/${slug}`);
+  if (push) setPath(`/productos/${slug}/`);
   document.title = `${p.name} · Samadhi Style`;
 }
 // Ficha de producto (página completa): galería grande a la izquierda y datos fijos a la derecha.
@@ -924,6 +927,7 @@ function bindAccount() {
 
 // ── Capas, navegación y arranque ─────────────────────────
 // Cambia la dirección sin recargar; en vistas previas sin URL propia simplemente no hace nada.
+const setPath = (p) => { try { history.replaceState(null, '', p + location.search); } catch {} };
 function safeHash(h) { try { history.replaceState(null, '', h || location.pathname + location.search); } catch {} }
 let lastFocus = null;
 function openLayer(sel) { lastFocus = document.activeElement; $('#scrim').classList.add('on'); $(sel).classList.add('on'); document.body.style.overflow = 'hidden'; setTimeout(() => $(sel).querySelector('button, input')?.focus({ preventScroll: true }), 50); }
@@ -943,7 +947,8 @@ function closeProduct() {
   if (!document.body.classList.contains('pdp-mode')) return false;
   document.body.classList.remove('pdp-mode');
   $('#modal').classList.remove('on');
-  if (location.hash.startsWith('#p/')) safeHash('');
+  if (/^\/productos\//.test(location.pathname)) setPath('/');
+  else if (location.hash.startsWith('#p/')) safeHash('');
   document.title = 'Samadhi Style';
   window.scrollTo({ top: pdpReturnY, behavior: 'instant' });
   return true;
@@ -967,6 +972,20 @@ function route() {
   else if (h === 'terminos') openLegal('terms');
   else if (h === 'cambios') openLegal('returns');
   else if (h === 'privacidad') openLegal('privacy');
+  else if (!h) routePath();
+}
+
+// Direcciones de la tienda anterior: /productos/<prenda>/ y /<colección>/<categoría>-ab1cd/ (Tiendanube agrega 5 letras al final).
+function routePath() {
+  const parts = decodeURIComponent(location.pathname).split('/').filter(Boolean);
+  if (!parts.length || /\.html$/.test(parts[0])) return;
+  if (parts[0] === 'productos' && parts[1]) {
+    if (CAT.products.some((p) => p.slug === parts[1])) return openProduct(parts[1]);
+    toast('Esa prenda ya no está disponible. Mirá lo nuevo.');
+    return setCat('all');
+  }
+  const last = parts[parts.length - 1], known = (s) => CAT.categories.find((c) => c.slug === s)?.slug;
+  setCat(known(last) || known(last.replace(/-[a-z0-9]{5}$/, '')) || 'all');
 }
 
 function bindGlobal() {
@@ -1044,7 +1063,12 @@ async function start() {
   skeleton();
   try {
     prepare(await api('/api/catalog'));
-    if (CAT.tracking?.gtmId || CAT.tracking?.ga4Id) import('/assets/tracking.js').then((m) => { GA_TRK = m; m.loadTracking(CAT.tracking); }).catch(() => {});
+    if (CAT.tracking?.gtmId || CAT.tracking?.ga4Id || CAT.tracking?.metaPixelId) import('/assets/tracking.js').then((m) => {
+      GA_TRK = m; m.loadTracking(CAT.tracking);
+      for (const [e, p] of gaWait) gaTrack(e, p);
+      gaWait = null;
+    }).catch(() => {});
+    else gaWait = null;
   } catch (e) {
     $('#grid').innerHTML = `<div class="empty"><div class="it">No pudimos cargar la tienda.</div><p class="note">${esc(e.message)} Recargá la página en un momento.</p></div>`;
     return;

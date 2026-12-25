@@ -765,16 +765,17 @@ admin.get('/crm/emails/:id', (req, res) => {
 });
 
 // ── Medición: Google Analytics y Google Tag Manager ────────────
-const GA4_RE = /^G-[A-Z0-9]{4,15}$/, GTM_RE = /^GTM-[A-Z0-9]{4,12}$/;
+const GA4_RE = /^G-[A-Z0-9]{4,15}$/, GTM_RE = /^GTM-[A-Z0-9]{4,12}$/, PIXEL_RE = /^\d{10,20}$/;
 admin.get('/tracking', onlyAdmin, (req, res) => res.json({ ...getSetting('tracking'), publicUrl: config.publicUrl }));
 admin.put('/tracking', onlyAdmin, (req, res) => {
   const b = req.body || {};
-  const ga4Id = String(b.ga4Id || '').trim().toUpperCase(), gtmId = String(b.gtmId || '').trim().toUpperCase();
+  const ga4Id = String(b.ga4Id || '').trim().toUpperCase(), gtmId = String(b.gtmId || '').trim().toUpperCase(), metaPixelId = String(b.metaPixelId || '').trim();
   if (ga4Id && !GA4_RE.test(ga4Id)) throw new HttpError(400, 'El ID de Google Analytics empieza con G- (por ejemplo G-AB12CD34EF).');
   if (gtmId && !GTM_RE.test(gtmId)) throw new HttpError(400, 'El ID de Tag Manager empieza con GTM- (por ejemplo GTM-AB12CDE).');
-  setSetting('tracking', { ga4Id, gtmId, ecommerce: b.ecommerce !== false });
+  if (metaPixelId && !PIXEL_RE.test(metaPixelId)) throw new HttpError(400, 'El ID del píxel de Meta son sólo números (por ejemplo 123456789012345).');
+  setSetting('tracking', { ga4Id, gtmId, metaPixelId, ecommerce: b.ecommerce !== false });
   invalidateCatalog();
-  res.json({ ok: true, ga4Id, gtmId });
+  res.json({ ok: true, ga4Id, gtmId, metaPixelId });
 });
 
 // ── Estadísticas para vender más ───────────────────────────────

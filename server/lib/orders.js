@@ -366,7 +366,7 @@ export function expireStaleOrders() {
 }
 
 export function publicOrder(o) {
-  const items = all('SELECT name, variant_label, image, unit_price, qty FROM order_items WHERE order_id = ?', o.id);
+  const items = all('SELECT variant_id, name, variant_label, image, unit_price, qty FROM order_items WHERE order_id = ?', o.id);
   const transfer = o.payment_method === 'transferencia' && o.status === 'pending_payment' ? transferInfo() : null;
   return {
     number: o.number, status: o.status, statusLabel: ORDER_STATUS[o.status], paymentStatus: o.payment_status,
