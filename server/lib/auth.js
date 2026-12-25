@@ -95,7 +95,7 @@ export function staffFrom(req) {
 }
 export function customerFrom(req) {
   const p = verify(readCookie(req, CUSTOMER));
-  return p ? get('SELECT id, email, name, phone, dni FROM customers WHERE id = ? AND password_hash IS NOT NULL', p.cid) : null;
+  return p ? get('SELECT id, email, name, phone, dni, marketing_consent FROM customers WHERE id = ? AND password_hash IS NOT NULL', p.cid) : null;
 }
 
 export function requireAdmin(req, res, next) {

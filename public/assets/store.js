@@ -586,6 +586,7 @@ function renderDrawer() {
       ${inp('name', 'Nombre y apellido', 'autocomplete="name" required')}
       ${inp('email', 'Email', 'type="email" autocomplete="email" inputmode="email" required')}
       <div class="row2">${inp('phone', 'Teléfono', 'type="tel" autocomplete="tel" inputmode="tel" required')}${inp('dni', 'DNI', 'inputmode="numeric" required')}</div>
+      ${askPromos() ? promosCheck(f.promos) : ''}
       <h4 class="caps">Entrega</h4>
       <div class="cp-row">${inp('cp', 'Código postal', 'inputmode="numeric" maxlength="4" autocomplete="postal-code"')}<button type="button" class="btn sm" id="quoteBtn">Calcular</button></div>
       <div class="ship-opts" id="shipOpts">${shipOptionsHTML(method)}</div>
@@ -632,10 +633,13 @@ function shipOptionsHTML(method) {
     : `<label class="ship-opt"><input type="radio" name="method" value="${o.method}" ${method === o.method ? 'checked' : ''}><span>${esc(o.label)}<small>${esc(o.days || o.detail || '')}</small></span><span class="money">${o.cost ? fmt(o.cost) : 'Sin cargo'}</span></label>`).join('')
     + (co.options.length ? '' : '<p class="note">Escribí tu código postal para calcular el envío por Correo Argentino.</p>');
 }
+// Casilla de promociones: viene tildada y no se muestra a quien ya eligió o se dio de baja.
+const askPromos = () => !session.customer?.promosAnswered;
+const promosCheck = (on) => `<label class="tr-check"><input type="checkbox" name="promos" ${on === false ? '' : 'checked'}><span>Quiero recibir novedades y promociones por email. Me puedo dar de baja cuando quiera.</span></label>`;
 function readForm() {
   const form = $('#coForm');
   if (!form) return;
-  for (const el of form.elements) if (el.name && el.type !== 'radio') co.form[el.name] = el.value;
+  for (const el of form.elements) if (el.name && el.type !== 'radio') co.form[el.name] = el.type === 'checkbox' ? el.checked : el.value;
   const m = form.querySelector('input[name="method"]:checked');
   if (m) co.form.method = m.value;
   const pw = form.querySelector('input[name="payment"]:checked');
@@ -692,7 +696,7 @@ async function pay() {
   const [piso, ...dep] = (f.piso || '').split('/').map((s) => s.trim());
   try {
     const r = await api('/api/checkout', {
-      items: cartPayload(), coupon: co.coupon?.code || '', note: f.note, payment: f.payment || 'mercadopago',
+      items: cartPayload(), coupon: co.coupon?.code || '', note: f.note, payment: f.payment || 'mercadopago', promos: askPromos() ? f.promos : undefined,
       customer: { name: f.name, email: f.email, phone: f.phone, dni: f.dni },
       shipping: { method: f.method, cp: f.cp, calle: f.calle, numero: f.numero, piso, depto: dep.join(' '), localidad: f.localidad, provincia: f.provincia, referencia: f.referencia, branch: f.branch },
     });
@@ -828,7 +832,7 @@ function renderAccount() {
       ${reg ? fl('name', 'Nombre y apellido', 'autocomplete="name"') : ''}
       ${fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"')}
       ${fl('password', 'Contraseña', `type="password" autocomplete="${reg ? 'new-password' : 'current-password'}"`)}
-      ${reg ? `<p class="note">Al menos 10 caracteres.</p><p class="note">Cómo cuidamos tus datos: ${privacyLink}</p>` : ''}
+      ${reg ? `<p class="note">Al menos 10 caracteres.</p>${promosCheck(acct.promos)}<p class="note">Cómo cuidamos tus datos: ${privacyLink}</p>` : ''}
       <button class="btn solid wide" type="submit" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Un momento…' : reg ? 'Crear mi cuenta' : 'Ingresar'}</button>
       <button class="link-btn" type="button" data-av="${reg ? 'login' : 'register'}" style="justify-self:center">${reg ? 'Ya tengo cuenta' : 'Crear una cuenta'}</button>
       ${reg ? '' : '<button class="link-btn" type="button" data-av="forgot" style="justify-self:center">¿Olvidaste tu contraseña?</button>'}
@@ -880,6 +884,7 @@ function bindAccount() {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     acct.error = ''; acct.errors = {};
+    if (e.target.elements.promos) f.promos = acct.promos = e.target.elements.promos.checked;
     if (e.target.id === 'forgotForm') {
       acct.busy = true; renderAccount();
       try { const r = await api('/api/auth/forgot', f); acct.sent = r.message; } catch (err) { acct.error = err.message; }

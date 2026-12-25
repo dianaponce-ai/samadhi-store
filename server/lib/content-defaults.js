@@ -99,6 +99,7 @@ Los datos que te pedimos al comprar los necesitamos para cobrar, entregar y fact
 - Preparar, cobrar, entregar y facturar tus pedidos, y hacer cambios y devoluciones.
 - Mandarte avisos sobre tu compra y responder tus consultas.
 - Recordarte por email las prendas que dejaste en la bolsa o que te probaste. Cada uno de esos emails tiene un enlace para darte de baja.
+- Mandarte novedades y promociones por email, si lo aceptaste. Podés darte de baja desde cualquiera de esos emails.
 - Saber qué prendas interesan más y evitar abusos en el uso de la tienda.
 
 ### El probador virtual y tu foto

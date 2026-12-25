@@ -18,7 +18,7 @@ globalThis.fetch = async (url, o) => {
 };
 const { run, get, all } = await import('../server/lib/db.js');
 const promos = await import('../server/lib/promos.js');
-const { sendTemplate, optOut, isOptedOut } = await import('../server/lib/mail.js');
+const { sendTemplate, optOut, isOptedOut, savePromoChoice } = await import('../server/lib/mail.js');
 const { importTiendanubeSales } = await import('../server/lib/import-ventas.js');
 
 const T = { subject: '{nombre}, llegó la nueva colección', title: 'Nueva colección', body: 'Hola {nombre}, mirá lo nuevo.', button: 'Ver' };
@@ -120,4 +120,15 @@ test('la baja también vale para quien no tiene cuenta ni compras', async () => 
   reset(); optOut('Sola@prueba.com');
   assert.ok(isOptedOut('sola@prueba.com'));
   assert.equal(await sendTemplate('cart_reminder_1', 'sola@prueba.com', { cart: { items: [], total: 0 } }), 'dado de baja');
+});
+
+test('la casilla de la compra y el registro guarda la elección sin pisar un no ni una baja', () => {
+  reset();
+  const id = (email, consent) => Number(run('INSERT INTO customers(email, name, marketing_consent) VALUES(?,?,?)', email, 'X', consent).lastInsertRowid);
+  const consent = (i) => get('SELECT marketing_consent AS c FROM customers WHERE id = ?', i).c;
+  const nueva = id('nueva@prueba.com', null), destildo = id('destildo@prueba.com', 1), dijoNo = id('no@prueba.com', 0), baja = id('baja@prueba.com', null), sinDato = id('sindato@prueba.com', null);
+  optOut('baja@prueba.com');
+  savePromoChoice(nueva, true); savePromoChoice(destildo, false); savePromoChoice(dijoNo, true); savePromoChoice(baja, true); savePromoChoice(sinDato, undefined);
+  assert.deepEqual([nueva, destildo, dijoNo, baja, sinDato].map(consent), [1, 0, 0, null, null]);
+  assert.deepEqual(promos.audience().map((x) => x.email), ['nueva@prueba.com']);
 });

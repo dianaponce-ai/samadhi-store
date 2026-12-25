@@ -9,7 +9,7 @@ import { publicOrder } from '../lib/orders.js';
 import { db } from '../lib/db.js';
 import { config } from '../lib/config.js';
 import { randomToken } from '../lib/util.js';
-import { sendTemplate } from '../lib/mail.js';
+import { sendTemplate, savePromoChoice, isOptedOut } from '../lib/mail.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS password_resets (
   token TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER NOT NULL,
@@ -37,6 +37,7 @@ auth.post('/login', loginLimiter, (req, res) => {
 auth.post('/register', loginLimiter, (req, res) => {
   const b = req.body || {};
   const id = registerCustomer({ name: b.name, email: b.email, password: b.password, phone: digits(b.phone), dni: digits(b.dni) });
+  savePromoChoice(id, b.promos);
   setCustomerSession(res, id);
   sendTemplate('account_welcome', String(b.email).toLowerCase().trim(), { name: String(b.name).trim() }).catch(() => {});
   res.json({ type: 'customer', name: String(b.name).trim() });
@@ -71,7 +72,7 @@ auth.get('/session', (req, res) => {
   const c = customerFrom(req);
   res.json({
     staff: staff ? { name: staff.name, email: staff.email, role: staff.role, roleLabel: ROLES[staff.role] } : null,
-    customer: c ? { name: c.name, email: c.email, phone: c.phone, dni: c.dni } : null,
+    customer: c ? { name: c.name, email: c.email, phone: c.phone, dni: c.dni, promosAnswered: c.marketing_consent != null || isOptedOut(c.email) } : null,
   });
 });
 

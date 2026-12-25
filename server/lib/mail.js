@@ -36,6 +36,13 @@ export const isOptedOut = (email) => {
   return !!get('SELECT 1 AS x FROM email_optouts WHERE email = ?', to) || !!get('SELECT marketing_opt_out FROM customers WHERE email = ?', to)?.marketing_opt_out;
 };
 
+/** Guarda lo que eligió en la casilla de promociones. La casilla viene tildada, así que un "sí" nunca pisa un "no" ni una baja anteriores. */
+export function savePromoChoice(customerId, choice) {
+  if (choice === false) run('UPDATE customers SET marketing_consent = 0 WHERE id = ?', customerId);
+  else if (choice === true) run(`UPDATE customers SET marketing_consent = 1 WHERE id = ? AND marketing_consent IS NULL AND marketing_opt_out = 0
+    AND email NOT IN (SELECT email FROM email_optouts)`, customerId);
+}
+
 export const EMAIL_DEFAULTS = {
   enabled: Object.fromEntries(Object.keys(TEMPLATES).map((k) => [k, true])),
   paymentReminderHours: 24,

@@ -4,7 +4,7 @@ import { invalidateCatalog } from './catalog.js';
 import * as correo from '../integrations/correo.js';
 import { correoKeys } from './correo-keys.js';
 import * as mp from '../integrations/mercadopago.js';
-import { notifyOrder, notifyStaff, orderCtx } from './mail.js';
+import { notifyOrder, notifyStaff, orderCtx, savePromoChoice } from './mail.js';
 import { markCartsConverted } from './carts.js';
 import { receiptsOf } from './receipts.js';
 import { mpKeys } from './mp-keys.js';
@@ -165,6 +165,7 @@ export async function createOrder(body, loggedCustomerId = null) {
     let customer = loggedCustomerId ? { id: loggedCustomerId } : get('SELECT id FROM customers WHERE email = ?', email);
     if (customer) run('UPDATE customers SET name=?, phone=?, dni=? WHERE id=?', name, phone, dni, customer.id);
     else customer = { id: Number(run('INSERT INTO customers(email,name,phone,dni) VALUES(?,?,?,?)', email, name, phone, dni).lastInsertRowid) };
+    savePromoChoice(customer.id, body.promos);
     const number = nextOrderNumber();
     const token = randomToken(18);
     const id = Number(run(`INSERT INTO orders(number, token, customer_id, email, name, phone, dni, subtotal, discount, shipping_cost, total,

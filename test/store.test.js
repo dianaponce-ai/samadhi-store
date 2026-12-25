@@ -223,6 +223,10 @@ test('cuentas de cliente: registro, ingreso y mis pedidos', async () => {
   assert.equal((await json('/api/account/orders')).status, 401);
   const s = await json('/api/auth/session', { headers: { cookie } });
   assert.equal(s.data.customer.email, 'sofia@prueba.com');
+  assert.equal(s.data.customer.promosAnswered, false, 'sin elegir, se le pregunta');
+  const conCasilla = await json('/api/auth/register', { method: 'POST', body: { name: 'Clara Promos', email: 'clara@prueba.com', password: 'una-clave-larga', promos: true } });
+  const s2 = await json('/api/auth/session', { headers: { cookie: conCasilla.headers.get('set-cookie').split(';')[0] } });
+  assert.equal(s2.data.customer.promosAnswered, true, 'si ya eligió, no se le vuelve a preguntar');
   const cl = await json('/api/auth/login', { method: 'POST', body: { email: 'cliente@samadhistyle.com.ar', password: 'SamadhiCliente2026' } });
   assert.equal(cl.data.type, 'customer');
 });
