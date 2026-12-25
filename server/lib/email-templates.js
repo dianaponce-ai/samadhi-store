@@ -118,8 +118,9 @@ export function renderPromo(c) {
   const fill = (t) => fillVars(t, v).replace(/ +([,.!?])/g, '$1').replace(/\s+,/g, ',');
   const code = P.coupon ? box(`<div style="text-align:center"><span style="font-size:10px;letter-spacing:4px;color:${MUTED}">TU CÓDIGO</span><br><b style="font-family:${SERIF};font-size:26px;letter-spacing:3px">${e(P.coupon.code)}</b><br>${e(v.descuento)}${v.vence ? ` · hasta el ${e(v.vence)}` : ''}</div>`) : '';
   const list = P.items?.length ? tryonItems({ ...c, tryon: { items: P.items, coupon: P.coupon } }) : '';
+  const photo = P.image ? `<a href="${e(c.links.promo || c.links.shop)}" style="text-decoration:none"><img src="${e(abs(c, P.image))}" width="488" alt="${e(P.imageAlt || '')}" style="display:block;width:100%;max-width:488px;height:auto;border:0;margin:0 auto 24px;background:${SAND}"></a>` : '';
   const html = layout(c, { preheader: fill(P.body).split('\n')[0].slice(0, 120), title: e(fill(P.title)), marketing: 'promo', body:
-    para(fill(P.body)) + code + list + button(c.links.promo || c.links.shop, fill(P.button) || 'Ver la tienda') });
+    photo + para(fill(P.body)) + code + list + button(c.links.promo || c.links.shop, fill(P.button) || 'Ver la tienda') });
   return { subject: fill(P.subject).replace(/^[\s,]+/, ''), html };
 }
 

@@ -1155,7 +1155,7 @@ async function viewPromos(id) {
   $('#prLimit').onsubmit = async (e) => { e.preventDefault(); try { await api('/promos/limit', { method: 'PUT', body: { dailyLimit: e.target.dailyLimit.value } }); toast('Límite guardado'); viewPromos(); } catch (err) { toast(err.message, true); } };
 }
 function promoForm(d, P) {
-  const p = P || { subject: '', title: '', body: 'Hola {nombre},\n\n', button: 'Ver la tienda', link: '', product_ids: [], coupon_code: '', segment: '', include_unknown: 0, send_until: '', status: 'borrador', counts: {} };
+  const p = P || { subject: '', title: '', body: 'Hola {nombre},\n\n', button: 'Ver la tienda', link: '', product_ids: [], coupon_code: '', segment: '', include_unknown: 0, send_until: '', image_url: '', image_alt: '', status: 'borrador', counts: {} };
   const draft = p.status === 'borrador', dis = draft ? '' : 'disabled';
   let id = P?.id || null;
   $('#view').innerHTML = `
@@ -1165,6 +1165,8 @@ function promoForm(d, P) {
         <label class="fl"><span>Asunto</span><input name="subject" maxlength="160" value="${esc(p.subject)}" ${dis}></label>
         <label class="fl"><span>Título</span><input name="title" maxlength="160" value="${esc(p.title)}" ${dis}></label>
         <label class="fl"><span>Texto</span><textarea name="body" rows="8" ${dis}>${esc(p.body)}</textarea><span class="help">{nombre} se reemplaza por el nombre de cada clienta. Si elegís un cupón, también podés usar {codigo}, {descuento} y {vence}.</span></label>
+        <div class="row"><label class="fl"><span>Imagen de portada (opcional)</span><input name="image_url" value="${esc(p.image_url || '')}" placeholder="/media/navidad-probador.gif" ${dis}><span class="help">Enlace a una foto o a una imagen animada.</span></label>
+          <label class="fl"><span>Qué muestra la imagen</span><input name="image_alt" maxlength="200" value="${esc(p.image_alt || '')}" ${dis}><span class="help">Se lee cuando el correo no carga las fotos.</span></label></div>
         <label class="fl"><span>Prendas (hasta 8)</span><select name="products" multiple size="7" ${dis}>${d.products.map((x) => `<option value="${x.id}" ${p.product_ids.includes(x.id) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="help">Para elegir varias, mantené apretada la tecla Cmd o Ctrl. Las agotadas no salen en el email.</span></label>
         <label class="fl"><span>Cupón</span><select name="coupon_code" ${dis}><option value="">Sin cupón</option>${[...new Set([...d.coupons, p.coupon_code].filter(Boolean))].map((x) => `<option ${x === p.coupon_code ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
         <div class="row"><label class="fl"><span>Texto del botón</span><input name="button" maxlength="60" value="${esc(p.button)}" ${dis}></label>
@@ -1182,7 +1184,7 @@ function promoForm(d, P) {
       </div>
     </div>`;
   const f = $('#prForm');
-  const vals = () => ({ subject: f.subject.value, title: f.title.value, body: f.body.value, button: f.button.value, link: f.link.value, product_ids: [...f.products.selectedOptions].map((o) => Number(o.value)), coupon_code: f.coupon_code.value, segment: f.segment.value, include_unknown: f.include_unknown.checked, send_until: f.send_until.value });
+  const vals = () => ({ subject: f.subject.value, title: f.title.value, body: f.body.value, button: f.button.value, link: f.link.value, product_ids: [...f.products.selectedOptions].map((o) => Number(o.value)), coupon_code: f.coupon_code.value, segment: f.segment.value, include_unknown: f.include_unknown.checked, send_until: f.send_until.value, image_url: f.image_url.value, image_alt: f.image_alt.value });
   const fail = (err) => { $('#prErr').textContent = err.message; };
   let count = 0, t;
   const refresh = async () => {

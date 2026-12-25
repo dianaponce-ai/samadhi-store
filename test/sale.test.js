@@ -70,3 +70,9 @@ test('una sola compra: cualquier fecha, primero las más recientes, y al pasar e
   assert.equal(promos.campaign(p.id).status, 'enviada');
   assert.equal(promos.campaign(p.id).counts.vencida, 1);
 });
+
+test('la imagen de portada va con enlace completo, su texto y el destino del botón', () => {
+  const m = promos.preview({ subject: 'a', title: 'b', body: 'c', link: '/#probador', image_url: '/media/x.gif', image_alt: 'Probador "virtual"' });
+  assert.match(m.html, /<a href="https:\/\/tienda\.test\/#probador"[^>]*><img src="https:\/\/tienda\.test\/media\/x\.gif"[^>]*alt="Probador &quot;virtual&quot;"/);
+  assert.throws(() => promos.preview({ image_url: 'javascript:x' }), /imagen/);
+});

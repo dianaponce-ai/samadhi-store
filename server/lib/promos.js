@@ -45,6 +45,7 @@ CREATE INDEX IF NOT EXISTS promo_recipients_status ON promo_recipients(status);
 `);
 
 if (!db.prepare('PRAGMA table_info(promos)').all().some((c) => c.name === 'send_until')) db.exec("ALTER TABLE promos ADD COLUMN send_until TEXT NOT NULL DEFAULT ''");
+for (const col of ['image_url', 'image_alt']) if (!db.prepare('PRAGMA table_info(promos)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE promos ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`);
 
 const BATCH = 50;
 const PER_RUN = 100; // por vuelta de las tareas (cada 10 minutos)
@@ -70,10 +71,12 @@ export function audience({ segment = '', include_unknown = 0 } = {}) {
 function fields(b = {}) {
   const link = clean(b.link, 500);
   if (link && !/^(https:\/\/|\/)/.test(link)) throw new HttpError(422, 'El enlace del botón tiene que empezar con https:// o con /.');
+  const image = clean(b.image_url, 500);
+  if (image && !/^(https:\/\/|\/)/.test(image)) throw new HttpError(422, 'El enlace de la imagen tiene que empezar con https:// o con /.');
   const until = String(b.send_until || '');
   if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new HttpError(422, 'Revisá la fecha de último día de envío.');
   return {
-    send_until: until,
+    send_until: until, image_url: image, image_alt: clean(b.image_alt, 200),
     subject: clean(b.subject, 160), title: clean(b.title, 160), body: clean(b.body, 5000), button: clean(b.button, 60), link,
     product_ids: JSON.stringify((Array.isArray(b.product_ids) ? b.product_ids : []).map(Number).filter(Boolean).slice(0, 8)),
     coupon_code: clean(b.coupon_code, 40), segment: GROUPS[b.segment] ? b.segment : '', include_unknown: b.include_unknown ? 1 : 0,
@@ -98,7 +101,7 @@ function content(p) {
 function build(p, shared, { email, name }) {
   const unsubscribe = unsubscribeLink(email);
   const store = storeCtx();
-  const r = renderPromo({ store, name, links: { shop: store.url, promo: shared.url, unsubscribe }, promo: { subject: p.subject, title: p.title, body: p.body, button: p.button, items: shared.items, coupon: shared.coupon } });
+  const r = renderPromo({ store, name, links: { shop: store.url, promo: shared.url, unsubscribe }, promo: { subject: p.subject, title: p.title, body: p.body, button: p.button, image: p.image_url, imageAlt: p.image_alt, items: shared.items, coupon: shared.coupon } });
   // Si no consta que aceptó promociones, la norma pide avisar "publicidad" en el encabezado.
   const subject = p.include_unknown ? `Publicidad · ${r.subject}` : r.subject;
   const replyTo = replyAddress();
