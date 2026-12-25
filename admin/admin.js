@@ -1639,7 +1639,7 @@ async function viewContent() {
       <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn" id="faqAdd">Agregar pregunta</button><button class="btn primary" type="submit">Guardar preguntas</button></div></form>
     <div class="grid g2" style="margin-top:14px;align-items:start">
       <form class="card legal-ed" data-field="terms"><div class="card-head"><h2>Términos y condiciones</h2></div>
-        <p class="small muted">Completá razón social, CUIT, domicilio y email (están entre corchetes). Formato: <code>### Subtítulo</code>, <code>- ítem</code>, <code>**negrita**</code>. Conviene que lo revise quien asesora a la tienda.</p>
+        <p class="small muted">Formato: <code>### Subtítulo</code>, <code>- ítem</code>, <code>**negrita**</code>. Conviene que lo revise quien asesora a la tienda.</p>
         <textarea name="terms" rows="18">${esc(d.terms)}</textarea><button class="btn primary" type="submit">Guardar términos</button></form>
       <form class="card legal-ed" data-field="returns"><div class="card-head"><h2>Cambios y devoluciones</h2></div>
         <p class="small muted">Incluye el derecho de arrepentimiento de 10 días que exige la ley. El Botón de arrepentimiento está en el pie de todas las páginas.</p>

@@ -19,7 +19,7 @@ export const DEFAULT_TERMS = `## Términos y condiciones
 Estos términos regulan las compras en la tienda online de **Samadhi Style** (en adelante, "la tienda"). Al comprar, aceptás estas condiciones. Si tenés alguna duda, escribinos antes de comprar.
 
 ### Quiénes somos
-Samadhi Style · [Razón social] · CUIT [completar] · [Domicilio del local], La Plata, Provincia de Buenos Aires. WhatsApp (0221) 5046554 · [email de contacto].
+Samadhi Style · La Plata, Provincia de Buenos Aires. WhatsApp (0221) 5046554 · samadhiboutique2026@gmail.com.
 
 ### Productos, precios y stock
 - Los precios están expresados en pesos argentinos e incluyen IVA.
