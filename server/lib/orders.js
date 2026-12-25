@@ -249,14 +249,22 @@ export async function applyPayment(payment) {
     run(`UPDATE orders SET payment_status=?, payment_id=?, payment_method=?, updated_at=datetime('now') WHERE id=?`,
       status, String(payment.id), payment.payment_method_id || payment.payment_type_id || '', o.id);
     const label = mp.PAYMENT_STATUS_ES[status] || status;
+    // Los pagos viejos traen el envío aparte (shipping_amount); los nuevos, todo junto en transaction_amount.
+    const shippingPaid = Number(payment.shipping_amount) || 0;
+    const charged = Number(payment.transaction_amount) + shippingPaid;
+    if (status === 'approved') {
+      const paidByCustomer = Number(payment.transaction_details?.total_paid_amount) || charged;
+      const detail = `Cobrado en Mercado Pago: ${fmtARS(charged)}${shippingPaid ? ` (envío aparte: ${fmtARS(shippingPaid)})` : ''} · la clienta pagó ${fmtARS(paidByCustomer)}`;
+      if (!get('SELECT id FROM order_events WHERE order_id = ? AND message = ?', o.id, detail)) addEvent(o.id, 'payment', detail);
+    }
     const last = get('SELECT message FROM order_events WHERE order_id = ? AND kind <> ? ORDER BY id DESC LIMIT 1', o.id, 'paid');
     const msg = `Mercado Pago: ${label} (pago ${payment.id})`;
     if (last?.message !== msg) addEvent(o.id, 'payment', msg);
 
     if (status === 'approved' && (o.status === 'pending_payment' || (o.status === 'cancelled' && !o.paid_at))) {
       if (o.status === 'cancelled') addEvent(o.id, 'alert', 'El pago llegó después de que el pedido se canceló por falta de pago. Se reactivó: revisá el stock.');
-      if (Number(payment.transaction_amount) + 1 < o.total) {
-        addEvent(o.id, 'alert', `El monto pagado (${fmtARS(payment.transaction_amount)}) es menor al total del pedido. Revisalo antes de despachar.`);
+      if (charged + 1 < o.total) {
+        addEvent(o.id, 'alert', `El monto pagado (${fmtARS(charged)}) es menor al total del pedido. Revisalo antes de despachar.`);
       }
       run(`UPDATE orders SET status='paid', paid_at=datetime('now'), stock_applied=1 WHERE id=?`, o.id);
       const warnings = o.stock_applied ? [] : applyStock(o.id, -1);

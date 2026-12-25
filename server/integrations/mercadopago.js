@@ -67,6 +67,9 @@ export async function createPreference(order, items, payments = {}) {
         currency_id: 'ARS',
       }));
 
+  // El envío va como un ítem más: en `shipments` Mercado Pago lo trata aparte y no entra en el monto del pago.
+  if (order.shipping_cost > 0) mpItems.push({ id: 'envio', title: 'Envío', quantity: 1, unit_price: order.shipping_cost, currency_id: 'ARS' });
+
   const [first, ...rest] = order.name.trim().split(/\s+/);
   const body = {
     items: mpItems,
@@ -76,14 +79,13 @@ export async function createPreference(order, items, payments = {}) {
     auto_return: 'approved',
     notification_url: `${config.publicUrl}/api/webhooks/mercadopago`,
     statement_descriptor: 'SAMADHI STYLE',
-    shipments: order.shipping_cost > 0 ? { cost: order.shipping_cost, mode: 'not_specified' } : undefined,
     metadata: { order_number: order.number },
     // Tope de cuotas. Que sean sin interés se configura en tu cuenta de Mercado Pago (Promociones / Cuotas sin interés).
     payment_methods: payments.installments ? { installments: Number(payments.installments) } : undefined,
     expires: true,
     expiration_date_to: new Date(Date.now() + 48 * 3600e3).toISOString(),
   };
-  const pref = await mp('POST', '/checkout/preferences', body, `pref-${order.number}`);
+  const pref = await mp('POST', '/checkout/preferences', body, `pref-${order.number}-${order.total}`);
   return { id: pref.id, init_point: pref.init_point };
 }
 
