@@ -140,6 +140,21 @@ function confirmInline(anchor, message, onYes, yesLabel = 'Confirmar') {
   box.querySelector('[data-yes]').onclick = async () => { box.querySelectorAll('button').forEach((b) => (b.disabled = true)); try { await onYes(); } finally { box.remove(); anchor.hidden = false; } };
 }
 
+/** Clave nueva para otra persona: se escribe a la vista, porque hay que pasársela. */
+function passwordInline(anchor, path, done) {
+  const box = document.createElement('form');
+  box.className = 'confirm pw'; box.noValidate = true;
+  box.innerHTML = `<span>Clave nueva (al menos 10 caracteres). Pasásela vos; se cierran sus sesiones abiertas.</span><input type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Clave nueva" style="width:auto;flex:1;min-width:160px"><button class="btn sm primary" type="submit">Guardar</button><button class="btn sm" type="button">Cancelar</button><span class="err" role="alert"></span>`;
+  anchor.after(box); anchor.hidden = true;
+  const input = box.querySelector('input'), close = () => { box.remove(); anchor.hidden = false; };
+  input.focus();
+  box.querySelector('[type=button]').onclick = close;
+  box.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api(path, { method: 'PUT', body: { password: input.value.trim() } }); toast('Clave cambiada'); close(); done?.(); } catch (err) { box.querySelector('.err').textContent = err.message; }
+  };
+}
+
 // ── Resumen ──────────────────────────────────────────────
 async function viewDashboard() {
   const d = await api('/dashboard');
@@ -452,7 +467,7 @@ async function viewCustomers(arg) {
   const qs = new URLSearchParams({ seg: custState.seg, q: custState.q, page: custState.page, sort: custState.sort });
   const d = await api('/customers?' + qs);
   const S = d.segments, C = d.counts;
-  const tabs = [['', 'Todas', d.all], ...Object.entries(S).map(([k, x]) => [k, x.label, C[k]]), ['acepta', 'Aceptan emails', C.acepta], ['baja', 'Dadas de baja', C.baja]];
+  const tabs = [['', 'Todas', d.all], ...Object.entries(S).map(([k, x]) => [k, x.label, C[k]]), ['acepta', 'Aceptan emails', C.acepta], ['baja', 'Dadas de baja', C.baja], ['cumple', 'Cumplen este mes', C.cumple]];
   const seg = S[custState.seg];
   const csv = '/api/admin/customers.csv?' + new URLSearchParams({ seg: custState.seg, q: custState.q });
   $('#view').innerHTML = `
@@ -462,7 +477,7 @@ async function viewCustomers(arg) {
     <div class="toolbar"><input id="cq" type="search" placeholder="Buscar por nombre, email o teléfono" value="${esc(custState.q)}">
       <select id="csort" aria-label="Ordenar" style="width:auto"><option value="">Última compra</option><option value="gasto" ${custState.sort === 'gasto' ? 'selected' : ''}>Más compraron ($)</option><option value="compras" ${custState.sort === 'compras' ? 'selected' : ''}>Más pedidos</option><option value="nombre" ${custState.sort === 'nombre' ? 'selected' : ''}>Nombre</option></select></div>
     ${d.rows.length ? `<div class="tablewrap"><table><thead><tr><th>Nombre</th><th>Contacto</th><th>Segmento</th><th class="r">Compras</th><th class="r">Compró</th><th>Última compra</th></tr></thead><tbody>
-    ${d.rows.map((c) => `<tr ${c.id ? `class="click" data-href="#cliente/${c.id}"` : ''}><td><b>${esc(c.name || '—')}</b>${c.optOut ? '<div class="small muted">no recibe emails de recordatorio</div>' : ''}</td><td class="small">${esc(c.email)}<div class="muted">${esc(c.phone)}</div></td>
+    ${d.rows.map((c) => `<tr ${c.id ? `class="click" data-href="#cliente/${c.id}"` : ''}><td><b>${esc(c.name || '—')}</b>${c.optOut ? '<div class="small muted">no recibe emails de recordatorio</div>' : ''}${c.birthday ? `<div class="small muted">Cumple el ${bday(c.birthday)}</div>` : ''}</td><td class="small">${esc(c.email)}<div class="muted">${esc(c.phone)}</div></td>
       <td><span class="pill ${SEG_TONE[S[c.segment]?.tone] || ''}">${esc(c.label || '')}</span></td><td class="r n">${c.orders}</td><td class="r n">${fmt(c.spent)}</td><td class="small">${c.last_paid ? date(c.last_paid) : c.last_order ? `<span class="muted">sin pagar · ${date(c.last_order)}</span>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
     ${d.total > d.per ? `<div class="actions" style="margin-top:12px;align-items:center"><span class="small muted">${(d.page - 1) * d.per + 1}–${Math.min(d.total, d.page * d.per)} de ${num(d.total)}</span>${d.page > 1 ? '<button class="btn" data-cpg="-1">Anteriores</button>' : ''}${d.page * d.per < d.total ? '<button class="btn" data-cpg="1">Siguientes</button>' : ''}</div>` : ''}`
@@ -472,16 +487,21 @@ async function viewCustomers(arg) {
   $('#csort').onchange = (e) => { custState.sort = e.target.value; custState.page = 1; viewCustomers(); };
   let t; $('#cq').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { custState.q = e.target.value; custState.page = 1; viewCustomers().then(() => { const i = $('#cq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
 }
+const bday = (b) => b.split('-').reverse().map(Number).join('/');
 async function viewCustomer(id) {
-  const c = await api('/customers/' + id);
+  const [c, me] = await Promise.all([api('/customers/' + id), api('/me')]);
   $('#view').innerHTML = `
     <div class="page-head"><div><a class="small linkish" href="#clientes">← Clientes</a><h1 style="margin-top:8px">${esc(c.name)}</h1><div class="sub">Desde ${date(c.created_at)}</div></div></div>
     <div class="grid g3"><div class="tablewrap"><table><thead><tr><th>Pedido</th><th>Fecha</th><th>Estado</th><th class="r">Total</th></tr></thead><tbody>
       ${c.orders.map((o) => `<tr class="click" data-href="#pedido/${o.id}"><td><b>${esc(o.number)}</b></td><td class="small">${date(o.created_at)}</td><td>${pill(o.status)}</td><td class="r n">${fmt(o.total)}</td></tr>`).join('')}</tbody></table></div>
-    <div class="grid" style="align-content:start"><div class="card"><h2>Contacto</h2><dl class="kv"><dt>Email</dt><dd>${esc(c.email)}</dd><dt>Teléfono</dt><dd>${esc(c.phone)}</dd><dt>DNI</dt><dd>${esc(c.dni)}</dd></dl></div>
+    <div class="grid" style="align-content:start"><div class="card"><h2>Contacto</h2><dl class="kv"><dt>Email</dt><dd>${esc(c.email)}</dd><dt>Teléfono</dt><dd>${esc(c.phone)}</dd><dt>DNI</dt><dd>${esc(c.dni)}</dd><dt>Cumpleaños</dt><dd>${c.birthday ? bday(c.birthday) : '<span class="muted">No lo cargó</span>'}</dd></dl></div>
+    <div class="card"><h2>Cuenta en la tienda</h2><p style="margin:0 0 10px">${c.active ? '<span class="pill s-paid">Activa</span>' : '<span class="pill">Sin activar</span>'} <span class="small muted">${c.active ? `Ya eligió su clave${c.hasPhoto ? ' y guardó su foto' : ''}.` : 'Está creada con sus compras. Falta que elija su clave.'}</span></p>
+      <div class="actions"><button class="btn sm" id="clink">${c.active ? 'Mandarle un link para cambiar la clave' : 'Mandarle el link para activarla'}</button>${me.role === 'admin' ? '<button class="btn sm" id="cpass">Cambiar la clave</button>' : ''}</div></div>
     ${c.tryons?.length ? `<div class="card"><h2>Probador virtual</h2><ul style="list-style:none;margin:0;padding:0;display:grid;gap:8px">${c.tryons.slice(0, 30).map((t) => `<li style="display:flex;gap:10px;align-items:center">${t.image ? `<img class="thumb" src="${esc(thumb(t.image))}" alt="">` : ''}<span><a class="linkish" href="#producto/${t.product_id}">${esc(t.product || 'Prenda borrada')}</a><span class="small muted" style="display:block">${date(t.at)}${t.added ? ' · la sumó a la bolsa' : ''}</span></span></li>`).join('')}</ul></div>` : ''}
     <div class="card"><h2>Notas</h2><textarea id="cnotes" rows="4" placeholder="Talles, preferencias, lo que sirva para atenderla mejor.">${esc(c.notes)}</textarea><div class="actions" style="margin-top:8px"><button class="btn sm" id="csave">Guardar</button></div></div></div></div>`;
   $('#csave').onclick = async () => { try { await api('/customers/' + id, { method: 'PUT', body: { notes: $('#cnotes').value } }); toast('Notas guardadas'); } catch (e) { toast(e.message, true); } };
+  $('#clink').onclick = (e) => confirmInline(e.currentTarget, `Le llega un email a ${c.email}. El link dura 48 horas.`, async () => { try { await api(`/customers/${id}/access-link`, { method: 'POST' }); toast('Link enviado'); } catch (err) { toast(err.message, true); } }, 'Mandar');
+  if ($('#cpass')) $('#cpass').onclick = (e) => passwordInline(e.currentTarget, `/customers/${id}/password`, () => viewCustomer(id));
 }
 
 // ── Cupones ──────────────────────────────────────────────
@@ -794,10 +814,10 @@ async function viewUsers() {
   $('#view').innerHTML = `
     <div class="page-head"><div><h1>Usuarios del panel</h1><div class="sub">El gerente de tienda maneja pedidos, productos, stock, clientes, cupones y banners. Configuración, importación, devoluciones y usuarios quedan para administración.</div></div></div>
     <div class="grid g2">
-      <div class="tablewrap"><table><thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th></th></tr></thead><tbody>
-        ${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td>
+      <div class="tablewrap"><table><thead><tr><th>Nombre</th><th>Rol</th><th></th></tr></thead><tbody>
+        ${users.map((u) => `<tr><td><b>${esc(u.name)}</b><div class="small muted" style="overflow-wrap:anywhere">${esc(u.email)}</div></td>
           <td>${u.id === me.id ? `<span class="pill s-paid">${esc(roles[u.role])}</span>` : `<select data-urole="${u.id}" aria-label="Rol de ${esc(u.name)}" style="width:auto">${roleOpts(u.role)}</select>`}</td>
-          <td class="r">${u.id === me.id ? '<span class="small muted">Vos</span>' : `<button class="btn sm danger" data-udel="${u.id}">Quitar acceso</button>`}</td></tr>`).join('')}</tbody></table></div>
+          <td class="r">${u.id === me.id ? '<span class="small muted">Vos</span>' : `<div style="display:grid;gap:6px;justify-items:end"><button class="btn sm" data-upass="${u.id}">Cambiar clave</button><button class="btn sm danger" data-udel="${u.id}">Quitar acceso</button></div>`}</td></tr>`).join('')}</tbody></table></div>
       <div class="grid" style="align-content:start">
         <form class="card form" id="uform" novalidate><h2>Dar acceso</h2>
           <label class="fl"><span>Nombre</span><input id="u-name"></label><label class="fl"><span>Email</span><input id="u-email" type="email"></label>
@@ -811,6 +831,7 @@ async function viewUsers() {
       </div>
     </div>`;
   $$('[data-urole]').forEach((sel) => (sel.onchange = async () => { try { await api('/users/' + sel.dataset.urole, { method: 'PUT', body: { role: sel.value } }); toast('Rol actualizado'); } catch (err) { toast(err.message, true); viewUsers(); } }));
+  $$('[data-upass]').forEach((b) => (b.onclick = () => passwordInline(b, `/users/${b.dataset.upass}/password`)));
   $$('[data-udel]').forEach((b) => (b.onclick = () => confirmInline(b, 'Esa persona ya no podrá entrar al panel.', async () => { await api('/users/' + b.dataset.udel, { method: 'DELETE' }); toast('Acceso quitado'); viewUsers(); }, 'Quitar acceso')));
   $('#uform').onsubmit = async (e) => { e.preventDefault(); try { await api('/users', { method: 'POST', body: { name: $('#u-name').value, email: $('#u-email').value, role: $('#u-role').value, password: $('#u-pass').value } }); toast('Acceso creado'); viewUsers(); } catch (err) { $('#uerr').textContent = err.message; } };
   $('#pform').onsubmit = async (e) => { e.preventDefault(); try { await api('/me/password', { method: 'POST', body: { current: $('#p-cur').value, next: $('#p-new').value } }); toast('Contraseña cambiada'); e.target.reset(); } catch (err) { $('#pwerr').textContent = err.message; } };

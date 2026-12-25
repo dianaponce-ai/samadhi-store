@@ -132,21 +132,36 @@ export const TEMPLATES = {
     subject: (c) => `Bienvenida a Samadhi, ${first(c.name)}`,
     html: (c) => layout(c, { preheader: 'Tu cuenta ya está lista.', title: 'Qué lindo que estés acá.', body:
       p(`Hola ${first(c.name)}, ya tenés tu cuenta en Samadhi Style. Desde ahí ves tus pedidos, seguís tus envíos y comprás más rápido.`) +
-      button(c.links.shop, 'Ver la colección') }),
+      (c.links.confirm ? button(c.links.confirm, 'Confirmar mi email') + small('Al confirmarlo ves también lo que compraste antes con este email. El link vence en 7 días.') : button(c.links.shop, 'Ver la colección')) }),
+  },
+  account_activate: {
+    label: 'Activar la cuenta', group: 'cuenta', to: 'Clienta', when: 'Cuando una clienta que ya compró pide entrar por primera vez, o se lo mandás desde su ficha.',
+    subject: () => 'Tu cuenta de Samadhi te está esperando',
+    html: (c) => layout(c, { preheader: 'Elegí tu clave y entrá.', title: 'Tu cuenta ya está creada.', body:
+      p(`Hola ${first(c.name)}, elegí tu clave para entrar. Ahí tenés tus compras y podés guardar tu foto para el probador virtual y tu cumpleaños.`) +
+      button(c.links.reset, 'Elegir mi clave') + small(`El link sirve una sola vez y vence en ${c.linkHours > 1 ? `${c.linkHours} horas` : 'una hora'}. Si no lo pediste vos, ignorá este email.`) }),
+  },
+  account_confirm: {
+    label: 'Confirmar el email', group: 'cuenta', to: 'Clienta', when: 'Cuando pide ver en su cuenta las compras que hizo antes de crearla.',
+    subject: () => 'Confirmá tu email',
+    html: (c) => layout(c, { preheader: 'Un paso y ves todas tus compras.', title: 'Confirmá que este email es tuyo.', body:
+      p(`Hola ${first(c.name)}, tocá el botón y en tu cuenta aparecen todas las compras que hiciste con este email.`) +
+      button(c.links.confirm, 'Confirmar mi email') + small('El link vence en 7 días. Si no creaste una cuenta en Samadhi Style, ignorá este email.') }),
   },
   password_reset: {
     label: 'Restablecer contraseña', group: 'cuenta', to: 'Clienta o equipo', when: 'Cuando alguien toca "Olvidé mi contraseña".',
     subject: () => 'Restablecé tu contraseña',
-    html: (c) => layout(c, { preheader: 'El link vence en una hora.', title: 'Elegí una nueva contraseña.', body:
+    html: (c) => layout(c, { preheader: 'El link sirve una sola vez.', title: 'Elegí una nueva contraseña.', body:
       p(`Hola ${first(c.name)}, recibimos un pedido para cambiar tu contraseña. Tocá el botón para elegir una nueva.`) +
-      button(c.links.reset, 'Elegir contraseña') + small('El link sirve una sola vez y vence en una hora. Si no lo pediste vos, ignorá este email: tu contraseña no cambia.') }),
+      button(c.links.reset, 'Elegir contraseña') + small(`El link sirve una sola vez y vence en ${c.linkHours > 1 ? `${c.linkHours} horas` : 'una hora'}. Si no lo pediste vos, ignorá este email: tu contraseña no cambia.`) }),
   },
   order_received: {
     label: 'Pedido recibido', group: 'pedido', to: 'Clienta', when: 'Al confirmar la compra, antes de que se acredite el pago con Mercado Pago.',
     subject: (c) => `Recibimos tu pedido ${c.order.number}`,
     html: (c) => layout(c, { preheader: 'Te avisamos apenas Mercado Pago confirme el pago.', title: 'Recibimos tu pedido.', body:
       p(`Hola ${first(c.name)}, tu pedido <b>${e(c.order.number)}</b> está registrado. Apenas Mercado Pago confirme el pago te escribimos y empezamos a prepararlo.`) +
-      items(c, c.order.items) + totals(c.order) + button(c.links.order, 'Ver mi pedido') }),
+      items(c, c.order.items) + totals(c.order) + button(c.links.order, 'Ver mi pedido') +
+      (c.links.account ? small(`Tu cuenta ya está creada con este email: <a href="${e(c.links.account)}" style="color:${OLIVE}">entrá a Mi cuenta</a> para ver tus compras y guardar tu foto del probador.`) : '') }),
   },
   transfer_instructions: {
     label: 'Datos para transferir', group: 'pago', to: 'Clienta', when: 'Al elegir transferencia en el checkout.',
@@ -314,7 +329,7 @@ export function sampleContext(store, sample = {}) {
   const order = { number: 'S-1042', subtotal, discount: 0, shippingCost: 10062, total: subtotal + 10062, shippingLabel: 'Correo Argentino a domicilio', shippingMethod: 'correo_domicilio', items, customerName: 'Lucía Fernández', email: 'lucia@ejemplo.com', phone: '221 555 0000', paymentMethod: 'mercadopago' };
   return {
     store, name: 'Lucía Fernández', order, reason: 'porque no se registró el pago a tiempo',
-    links: { tryon: store.url, order: `${store.url}/pedido.html`, shop: store.url, cart: `${store.url}/?carrito=ejemplo`, reset: `${store.url}/?reset=ejemplo`, unsubscribe: `${store.url}/api/email/baja`, panel: `${store.url}/admin/` },
+    links: { tryon: store.url, order: `${store.url}/pedido.html`, shop: store.url, cart: `${store.url}/?carrito=ejemplo`, reset: `${store.url}/?reset=ejemplo`, confirm: `${store.url}/?confirmar=ejemplo`, account: `${store.url}/?cuenta=1`, unsubscribe: `${store.url}/api/email/baja`, panel: `${store.url}/admin/` },
     transfer: { holder: 'Samadhi Style', bank: 'Banco', cbu: '0000000000000000000000', alias: 'SAMADHI.STYLE', hours: 48, discount: 10 },
     tracking: { number: '360000123456789', url: 'https://www.correoargentino.com.ar/formularios/e-commerce' },
     pickup: { address: 'Nuestro local', hours: 'Lunes a sábado de 10 a 19' },

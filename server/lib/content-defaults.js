@@ -87,9 +87,10 @@ Samadhi Style · [Razón social] · CUIT [completar] · [Domicilio del local], L
 ### Qué datos guardamos
 - **Si comprás:** nombre, email, teléfono, DNI, dirección de entrega, las prendas que elegiste y el estado del pago y del envío.
 - **Si pagás por transferencia y subís el comprobante:** el archivo, con los datos bancarios que muestre. Lo ve sólo el equipo de la tienda, para confirmar tu pago.
-- **Si creás una cuenta:** nombre, email y contraseña, que se guarda cifrada y nadie puede leer. Desde "Mi cuenta" podés sumar tu teléfono y tu DNI, si querés.
+- **Si creás una cuenta:** nombre, email y contraseña, que se guarda cifrada y nadie puede leer. Desde "Mi cuenta" podés sumar tu teléfono, tu DNI, el día y mes de tu cumpleaños y una foto tuya, si querés.
+- **Si compraste y todavía no elegiste una contraseña:** tu cuenta ya existe con los datos de tus compras. Para entrar te mandamos un link a tu email, así comprobamos que sos vos.
 - **Si dejás prendas en la bolsa:** cuando ingresaste a tu cuenta o escribiste tu email para comprar, guardamos esas prendas junto con tu nombre y tu email, aunque no termines la compra.
-- **Si usás el probador virtual:** qué prendas te probaste, cuándo y si después las sumaste a la bolsa. Tu foto no la guardamos.
+- **Si usás el probador virtual:** qué prendas te probaste, cuándo y si después las sumaste a la bolsa. Tu foto la guardamos sólo si elegís dejarla en tu cuenta.
 - **Si pedís un arrepentimiento:** tu nombre, tu email, el pedido y el motivo, si lo escribiste.
 - **Si compraste en nuestra tienda online anterior:** conservamos los datos de esas compras.
 
@@ -100,12 +101,13 @@ Los datos que te pedimos al comprar los necesitamos para cobrar, entregar y fact
 - Mandarte avisos sobre tu compra y responder tus consultas.
 - Recordarte por email las prendas que dejaste en la bolsa o que te probaste. Cada uno de esos emails tiene un enlace para darte de baja.
 - Mandarte novedades y promociones por email, si lo aceptaste. Podés darte de baja desde cualquiera de esos emails.
+- Saludarte o darte un beneficio en tu cumpleaños, si nos lo contaste y aceptaste recibir promociones.
 - Saber qué prendas interesan más y evitar abusos en el uso de la tienda.
 
 ### El probador virtual y tu foto
 - Para mostrarte cómo te queda una prenda, enviamos la foto que subís y las fotos de la prenda a **Google (Gemini)**, un servicio de inteligencia artificial que genera la imagen. Google las procesa en sus servidores, que pueden estar fuera de la Argentina, según sus propias condiciones.
-- La tienda **no guarda tu foto ni la imagen generada**.
-- Si elegís que recordemos tu foto, queda guardada sólo en tu navegador. Podés borrarla cuando quieras desde el mismo probador.
+- La tienda **no guarda la imagen generada**. Tu foto la guarda sólo si vos lo elegís, para que no tengas que subirla cada vez.
+- La foto que dejás en tu cuenta la ves sólo vos, con tu sesión iniciada: no se publica ni aparece en el panel de la tienda. Podés cambiarla o borrarla cuando quieras desde "Mi cuenta" o desde el probador, y al borrarla se elimina de nuestra base.
 - Usarlo es optativo. Es para mayores de 18 años, y la foto tiene que ser tuya o tenés que contar con el permiso de la persona que aparece.
 
 ### Con quién los compartimos
@@ -120,7 +122,7 @@ También podemos entregarlos si nos lo exige una autoridad con facultades para h
 Algunos de estos proveedores guardan los datos en otros países, entre ellos Estados Unidos. Al usar la tienda, aceptás que tus datos se procesen ahí para los fines que te contamos en esta política.
 
 ### Cookies y datos en tu navegador
-Usamos una cookie para mantener tu sesión iniciada, que dura hasta 30 días. Además, tu navegador guarda tu bolsa, tus favoritos, tu cupón, el acceso a tu último pedido y, si lo pediste, tu foto del probador. Hoy no usamos cookies de publicidad ni de medición. Podés borrar todo esto desde la configuración de tu navegador.
+Usamos una cookie para mantener tu sesión iniciada, que dura hasta 30 días. Además, tu navegador guarda tu bolsa, tus favoritos, tu cupón, el acceso a tu último pedido y, si lo pediste antes de tener cuenta, tu foto del probador. Hoy no usamos cookies de publicidad ni de medición. Podés borrar todo esto desde la configuración de tu navegador.
 
 ### Cuánto tiempo los guardamos
 Guardamos los datos de tu cuenta mientras la tengas, y los de tus compras durante el tiempo que exigen las normas fiscales, contables y de defensa del consumidor. Cuando ya no hacen falta, los borramos.

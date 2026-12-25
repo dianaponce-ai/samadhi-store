@@ -134,7 +134,7 @@ export function orderCtx(order) {
       shippingMethod: order.shipping_method, shippingLabel: METHOD[order.shipping_method], items, customerName: order.name, email: order.email, phone: order.phone,
       paymentMethod: order.payment_method === 'transferencia' ? 'transferencia' : 'mercadopago',
     },
-    links: { order: `${config.publicUrl}/pedido.html?t=${order.token}`, panel: `${config.publicUrl}/admin/#pedido/${order.id}` },
+    links: { account: `${config.publicUrl}/?cuenta=1`, order: `${config.publicUrl}/pedido.html?t=${order.token}`, panel: `${config.publicUrl}/admin/#pedido/${order.id}` },
   };
 }
 

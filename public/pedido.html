@@ -108,7 +108,7 @@ function render(o) {
       <div class="tot"><span>${esc(o.shippingLabel)}</span><span class="money">${o.shippingCost ? fmt(o.shippingCost) : 'Sin cargo'}</span></div>
       <div class="tot big"><span>Total</span><span class="money">${fmt(o.total)}</span></div>
     </div>
-    <p class="note" style="text-align:center;margin-top:24px">Te escribimos a ${esc(o.email)} con cada novedad.</p>`;
+    <p class="note" style="text-align:center;margin-top:24px">Te escribimos a ${esc(o.email)} con cada novedad.<br><a href="/?cuenta=1">Ver mis compras en Mi cuenta</a></p>`;
   document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => { try { await navigator.clipboard.writeText(btn.dataset.copy); btn.textContent = 'Copiado'; } catch { btn.textContent = btn.dataset.copy; } }));
   $('#receipt')?.addEventListener('change', (e) => { const f = e.target.files[0]; if (f) sendReceipt(f); });
   $('#retry')?.addEventListener('click', async (e) => {

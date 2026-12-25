@@ -9,7 +9,7 @@ import { config } from '../lib/config.js';
 import { mpKeys, mpKeysStatus, saveMpKeys, clearMpKeys } from '../lib/mp-keys.js';
 import { HttpError, slugify, isEmail } from '../lib/util.js';
 import { invalidateCatalog } from '../lib/catalog.js';
-import { requireAdmin, requireRole, staffFrom, hasStaffSession, checkPassword, setSession, clearSession, loginLimiter, createAdmin, hashPassword, ROLES } from '../lib/auth.js';
+import { requireAdmin, requireRole, staffFrom, hasStaffSession, checkPassword, setSession, clearSession, loginLimiter, createAdmin, checkLength, ROLES } from '../lib/auth.js';
 import * as orders from '../lib/orders.js';
 import * as correo from '../integrations/correo.js';
 import { correoKeysStatus, saveCorreoKeys, clearCorreoKeys } from '../lib/correo-keys.js';
@@ -29,6 +29,7 @@ import * as tryonMail from '../lib/tryon-mail.js';
 import * as promos from '../lib/promos.js';
 import { saleSettings, saleLive, saveSale, todayAR } from '../lib/sale.js';
 import { newOrders } from '../lib/new-orders.js';
+import { sendAccessLink, setCustomerPassword, setStaffPassword, photoAt } from '../lib/accounts.js';
 import * as fotosTn from '../lib/fotos-tn.js';
 
 export const admin = Router();
@@ -320,21 +321,25 @@ admin.delete('/categories/:id', (req, res) => { run('DELETE FROM categories WHER
 // Listado de clientas con segmentos (se cruzan con los pedidos pagados por email).
 function customersFiltered(q) {
   const table = customerTable(
-    all('SELECT id, email, name, phone, created_at, marketing_opt_out FROM customers'),
+    all('SELECT id, email, name, phone, created_at, marketing_opt_out, birthday FROM customers'),
     all('SELECT email, name, phone, total, status, paid_at, created_at FROM orders'),
   );
+  const month = todayAR().slice(5, 7);
   const seg = String(q.seg || '');
   const term = String(q.q || '').trim().toLowerCase();
   let rows = table;
   if (seg === 'acepta') rows = rows.filter((c) => !c.optOut);
   else if (seg === 'baja') rows = rows.filter((c) => c.optOut);
+  else if (seg === 'cumple') rows = rows.filter((c) => c.birthday?.startsWith(month));
   else if (SEGMENTS[seg]) rows = rows.filter((c) => c.segment === seg);
   if (term) rows = rows.filter((c) => c.name.toLowerCase().includes(term) || c.email.includes(term) || c.phone.toLowerCase().includes(term));
   const sort = { gasto: (a, b) => b.spent - a.spent, compras: (a, b) => b.orders - a.orders || b.spent - a.spent, nombre: (a, b) => a.name.localeCompare(b.name, 'es') }[q.sort]
+    || (seg === 'cumple' && !q.sort && ((a, b) => a.birthday.localeCompare(b.birthday)))
     || ((a, b) => String(b.last_paid || b.last_order || b.created_at || '').localeCompare(String(a.last_paid || a.last_order || a.created_at || '')));
   rows.sort(sort);
   const counts = Object.fromEntries(Object.keys(SEGMENTS).map((k) => [k, table.filter((c) => c.segment === k).length]));
   counts.acepta = table.filter((c) => !c.optOut).length; counts.baja = table.length - counts.acepta;
+  counts.cumple = table.filter((c) => c.birthday?.startsWith(month)).length;
   return { table, rows, counts };
 }
 admin.get('/customers', (req, res) => {
@@ -348,8 +353,8 @@ admin.get('/customers', (req, res) => {
 admin.get('/customers.csv', (req, res) => {
   const { rows } = customersFiltered(req.query);
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['nombre', 'email', 'telefono', 'compras', 'total_comprado', 'primera_compra', 'ultima_compra', 'segmento', 'acepta_emails'];
-  const lines = rows.map((c) => [c.name, c.email, c.phone, c.orders, c.spent, (c.first_paid || '').slice(0, 10), (c.last_paid || '').slice(0, 10), SEGMENTS[c.segment]?.label || '', c.optOut ? 'no' : 'sí'].map(esc).join(';'));
+  const head = ['nombre', 'email', 'telefono', 'compras', 'total_comprado', 'primera_compra', 'ultima_compra', 'segmento', 'acepta_emails', 'cumpleanos'];
+  const lines = rows.map((c) => [c.name, c.email, c.phone, c.orders, c.spent, (c.first_paid || '').slice(0, 10), (c.last_paid || '').slice(0, 10), SEGMENTS[c.segment]?.label || '', c.optOut ? 'no' : 'sí', (c.birthday || '').split('-').reverse().join('/')].map(esc).join(';'));
   const seg = /^[a-z_]+$/.test(String(req.query.seg || '')) ? '-' + req.query.seg : '';
   res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', `attachment; filename="clientas-samadhi${seg}.csv"`);
   res.send('\ufeff' + [head.join(';'), ...lines].join('\n'));
@@ -357,10 +362,26 @@ admin.get('/customers.csv', (req, res) => {
 admin.get('/customers/:id', (req, res) => {
   const c = get('SELECT * FROM customers WHERE id = ?', int(req.params.id));
   if (!c) throw new HttpError(404, 'No encontramos esa clienta.');
-  res.json({ ...c, password_hash: undefined, orders: all('SELECT id, number, total, status, created_at FROM orders WHERE customer_id = ? ORDER BY id DESC', c.id), tryons: tryon.tryonPeople({ days: 365, customerId: c.id }).recent });
+  res.json({ ...c, password_hash: undefined, active: !!c.password_hash, hasPhoto: !!photoAt(c.id), orders: all('SELECT id, number, total, status, created_at FROM orders WHERE customer_id = ? ORDER BY id DESC', c.id), tryons: tryon.tryonPeople({ days: 365, customerId: c.id }).recent });
 });
 admin.put('/customers/:id', (req, res) => {
   run('UPDATE customers SET notes = ? WHERE id = ?', String(req.body?.notes || ''), int(req.params.id));
+  res.json({ ok: true });
+});
+// Link por email para que elija su clave (o active la cuenta). Dura 48 horas.
+admin.post('/customers/:id/access-link', wrap(async (req, res) => {
+  const c = get('SELECT id, email, name, password_hash FROM customers WHERE id = ?', int(req.params.id));
+  if (!c) throw new HttpError(404, 'No encontramos esa clienta.');
+  const status = await sendAccessLink('customer', c, { hours: 48 });
+  if (status === null) throw new HttpError(429, 'Ya se le mandó un link hace un momento, o van 5 en el día. Pedile que revise también la carpeta de spam.');
+  if (status !== 'enviado') throw new HttpError(502, `El email no salió (${status}). Probá más tarde o ponele una clave nueva.`);
+  res.json({ ok: true });
+}));
+admin.put('/customers/:id/password', onlyAdmin, (req, res) => {
+  const c = get('SELECT id FROM customers WHERE id = ?', int(req.params.id));
+  if (!c) throw new HttpError(404, 'No encontramos esa clienta.');
+  checkLength(req.body?.password);
+  setCustomerPassword(c.id, req.body.password);
   res.json({ ok: true });
 });
 
@@ -503,11 +524,20 @@ admin.put('/users/:id', onlyAdmin, (req, res) => {
   run('UPDATE admin_users SET role = ? WHERE id = ?', role, id);
   res.json({ ok: true });
 });
+admin.put('/users/:id/password', onlyAdmin, (req, res) => {
+  const id = int(req.params.id);
+  if (id === req.admin.id) throw new HttpError(400, 'Para cambiar tu propia clave usá "Cambiar mi contraseña".');
+  if (!get('SELECT id FROM admin_users WHERE id = ?', id)) throw new HttpError(404, 'No encontramos ese usuario.');
+  checkLength(req.body?.password);
+  setStaffPassword(id, req.body.password);
+  res.json({ ok: true });
+});
 admin.post('/me/password', (req, res) => {
   const u = get('SELECT * FROM admin_users WHERE id = ?', req.admin.id);
   if (!checkPassword(req.body?.current, u.password_hash)) throw new HttpError(400, 'La contraseña actual no coincide.');
-  if (String(req.body?.next || '').length < 10) throw new HttpError(422, 'La nueva contraseña necesita al menos 10 caracteres.');
-  run('UPDATE admin_users SET password_hash = ? WHERE id = ?', hashPassword(req.body.next), u.id);
+  checkLength(req.body?.next);
+  setStaffPassword(u.id, req.body.next);
+  setSession(res, u); // la sesión de este dispositivo sigue; las demás se cierran
   res.json({ ok: true });
 });
 

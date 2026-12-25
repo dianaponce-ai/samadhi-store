@@ -333,3 +333,7 @@ td.r, th.r { text-align: right; }
 .new-order { position: fixed; z-index: 60; top: calc(16px + env(safe-area-inset-top, 0px)); right: 16px; max-width: calc(100vw - 32px); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--oliva); border-left-width: 6px; border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
 .new-order div { display: grid; margin-right: 8px; }
 .new-order span { font-size: 13px; color: var(--muted); }
+
+/* Clave nueva para otra persona */
+.confirm.pw { background: var(--bg); color: inherit; text-align: left; max-width: 360px; white-space: normal; }
+.confirm.pw .err:empty { display: none; }

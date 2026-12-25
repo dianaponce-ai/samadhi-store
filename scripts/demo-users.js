@@ -19,9 +19,9 @@ if (process.argv.includes('--borrar')) {
       if (get('SELECT id FROM admin_users WHERE email = ?', u.email)) run('UPDATE admin_users SET role = ?, name = ?, password_hash = ? WHERE email = ?', u.role, u.name, hash, u.email);
       else run('INSERT INTO admin_users(email, name, role, password_hash) VALUES(?,?,?,?)', u.email, u.name, u.role, hash);
     } else if (get('SELECT id FROM customers WHERE email = ?', u.email)) {
-      run('UPDATE customers SET name = ?, phone = ?, dni = ?, password_hash = ? WHERE email = ?', u.name, u.phone, u.dni, hash, u.email);
+      run('UPDATE customers SET name = ?, phone = ?, dni = ?, password_hash = ?, email_verified_at = datetime(\'now\') WHERE email = ?', u.name, u.phone, u.dni, hash, u.email);
     } else {
-      run('INSERT INTO customers(email, name, phone, dni, password_hash) VALUES(?,?,?,?,?)', u.email, u.name, u.phone, u.dni, hash);
+      run('INSERT INTO customers(email, name, phone, dni, password_hash, email_verified_at) VALUES(?,?,?,?,?, datetime(\'now\'))', u.email, u.name, u.phone, u.dni, hash);
     }
   }
   console.log('Usuarios de prueba listos:');

@@ -40,13 +40,13 @@ export function customerTable(customers, orders, now = Date.now()) {
   const byEmail = new Map();
   for (const c of customers) {
     const email = String(c.email || '').toLowerCase();
-    byEmail.set(email, { id: c.id, email, name: c.name || '', phone: c.phone || '', created_at: c.created_at, optOut: !!c.marketing_opt_out, orders: 0, spent: 0, first_paid: null, last_paid: null, last_order: null, paidDates: [] });
+    byEmail.set(email, { id: c.id, email, name: c.name || '', phone: c.phone || '', created_at: c.created_at, optOut: !!c.marketing_opt_out, birthday: c.birthday || null, orders: 0, spent: 0, first_paid: null, last_paid: null, last_order: null, paidDates: [] });
   }
   for (const o of orders) {
     const email = String(o.email || '').toLowerCase();
     if (!validEmail(email)) continue;
     let c = byEmail.get(email);
-    if (!c) { c = { id: null, email, name: o.name || '', phone: o.phone || '', created_at: o.created_at, optOut: false, orders: 0, spent: 0, first_paid: null, last_paid: null, last_order: null, paidDates: [] }; byEmail.set(email, c); }
+    if (!c) { c = { id: null, email, name: o.name || '', phone: o.phone || '', created_at: o.created_at, optOut: false, birthday: null, orders: 0, spent: 0, first_paid: null, last_paid: null, last_order: null, paidDates: [] }; byEmail.set(email, c); }
     if (!c.last_order || o.created_at > c.last_order) c.last_order = o.created_at;
     if (!c.name && o.name) c.name = o.name;
     if (!c.phone && o.phone) c.phone = o.phone;

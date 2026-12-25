@@ -9,6 +9,7 @@ import { store } from './routes/store.js';
 import { admin } from './routes/admin.js';
 import { webhooks } from './routes/webhooks.js';
 import { auth, account } from './routes/account.js';
+import { PHOTO_LIMIT } from './lib/accounts.js';
 import { linceAgent } from './routes/lince.js';
 import { storePage } from './lib/storefront.js';
 
@@ -33,6 +34,7 @@ app.post('/api/admin/tryon/garments/:id', express.json({ limit: '4mb' }));
 app.post('/api/admin/import/tiendanube-ventas', express.json({ limit: '25mb' }));
 app.use('/api/admin', express.json({ limit: '2mb' }), admin);
 app.use('/api/auth', express.json({ limit: '50kb' }), auth);
+app.put('/api/account/photo', express.json({ limit: PHOTO_LIMIT }));
 app.use('/api/account', express.json({ limit: '50kb' }), account);
 // La foto del probador virtual pesa más que el resto de los pedidos.
 app.post('/api/tryon', express.json({ limit: '8mb' }));

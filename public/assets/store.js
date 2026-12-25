@@ -783,7 +783,8 @@ function openCart() { if (co.step === 'done') { co.step = 'bag'; co.order = null
 
 // ── Ingreso y Mi cuenta ──────────────────────────────────
 let session = { staff: null, customer: null };
-const acct = { view: 'login', tab: 'pedidos', orders: null, error: '', errors: {}, busy: false, open: null };
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const acct = { view: 'login', tab: 'pedidos', orders: null, error: '', errors: {}, busy: false, open: null, email: '', photoOk: false };
 // Botones de usuarios de prueba en el ingreso: solo si la vista previa lo pide (la demo publicada no los muestra).
 const DEMO_USERS = window.__SAMADHI_SHOW_DEMO_LOGIN ? window.__SAMADHI_DEMO_USERS || null : null;
 function prefillCheckout() {
@@ -799,22 +800,26 @@ function renderUserBtn() {
 }
 async function loadSession() {
   try { session = await api('/api/auth/session'); } catch { session = { staff: null, customer: null }; }
+  // Si cambió la cuenta en este dispositivo, no queda a la vista nada de la anterior.
+  const who = session.customer?.email || '';
+  if (acct.owner !== who) { if (tr.photoAt) forgetTryPhoto(); acct.owner = who; acct.orders = null; acct.photoOk = false; }
   renderUserBtn();
   if (session.customer && cart.length) syncCart();
 }
-function openAccount() {
+function openAccount(view) {
   if (session.staff) return goPanel();
-  acct.view = session.customer ? 'account' : 'login';
+  acct.view = session.customer ? 'account' : view === 'activate' ? view : 'login';
+  acct.sent = '';
   acct.error = ''; acct.errors = {}; acct.notice = ''; pendingTryon = null;
   renderAccount();
   openLayer('#acct');
-  if (session.customer) loadOrders();
+  if (session.customer) { loadOrders(); if (acct.tab === 'foto') showAccountPhoto(); }
 }
 function goPanel() {
   if (window.__SAMADHI_OPEN_ADMIN) { closeAll(); window.__SAMADHI_OPEN_ADMIN(); } else location.href = '/admin/';
 }
 async function loadOrders() {
-  try { acct.orders = (await api('/api/account/orders')).orders; } catch (e) { acct.error = e.message; acct.orders = []; }
+  try { const r = await api('/api/account/orders'); acct.orders = r.orders; acct.needsConfirm = !!r.needsConfirm; } catch (e) { acct.error = e.message; acct.orders = []; }
   renderAccount();
 }
 function renderAccount() {
@@ -822,13 +827,13 @@ function renderAccount() {
   const E = acct.errors;
   const fl = (id, label, attrs = '', val = '') => `<div class="fl"><label for="a-${id}">${label}</label><input id="a-${id}" name="${id}" value="${esc(val)}" ${E[id] ? 'aria-invalid="true"' : ''} ${attrs}>${E[id] ? `<span class="err">${esc(E[id])}</span>` : ''}</div>`;
   const alert = acct.error ? `<div class="alert" role="alert">${esc(acct.error)}</div>` : '';
-  if (acct.view === 'forgot' || acct.view === 'reset') {
-    const forgot = acct.view === 'forgot';
-    $('#acct').innerHTML = h(forgot ? 'Olvidé mi contraseña' : 'Nueva contraseña') + `<div class="dbody"><form class="co" id="${forgot ? 'forgotForm' : 'resetForm'}" novalidate>
-      ${acct.sent ? `<div class="notice-ok">${esc(acct.sent)}</div>` : `<p class="note">${forgot ? 'Escribí tu email y te mandamos un link para elegir una contraseña nueva.' : 'Elegí tu nueva contraseña. Al menos 10 caracteres.'}</p>`}
+  if (['forgot', 'activate', 'reset'].includes(acct.view)) {
+    const forgot = acct.view !== 'reset', act = acct.view === 'activate';
+    $('#acct').innerHTML = h(act ? 'Activá tu cuenta' : forgot ? 'Olvidé mi contraseña' : 'Elegí tu contraseña') + `<div class="dbody"><form class="co" id="${forgot ? 'forgotForm' : 'resetForm'}" novalidate>
+      ${acct.sent ? `<div class="notice-ok">${esc(acct.sent)}</div>` : `<p class="note">${act ? 'Si ya compraste en Samadhi, tu cuenta ya está creada. Escribí el email con el que compraste y te mandamos un link para elegir tu contraseña y ver tus compras.' : forgot ? 'Escribí tu email y te mandamos un link para elegir una contraseña nueva.' : 'Al menos 10 caracteres. Con ella entrás a tu cuenta de ahora en más.'}</p>`}
       ${alert}
-      ${forgot ? fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"') : fl('password', 'Nueva contraseña', 'type="password" autocomplete="new-password"')}
-      <button class="btn solid wide" type="submit" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Un momento…' : forgot ? 'Mandarme el link' : 'Guardar contraseña'}</button>
+      ${acct.sent ? '' : forgot ? fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"', acct.email) : fl('password', 'Contraseña', 'type="password" autocomplete="new-password"')}
+      ${acct.sent ? '' : `<button class="btn solid wide" type="submit" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Un momento…' : forgot ? 'Mandarme el link' : 'Guardar y entrar'}</button>`}
       <button class="link-btn" type="button" data-av="login" style="justify-self:center">Volver a ingresar</button>
     </form></div>`;
     return;
@@ -840,10 +845,11 @@ function renderAccount() {
       <p class="note">${reg ? 'Guardá tus datos para comprar más rápido, seguí tus pedidos y usá el probador virtual.' : 'Con tu cuenta ves tus pedidos, comprás más rápido y usás el probador virtual. Si sos del equipo, entrás al panel.'}</p>
       ${alert}
       ${reg ? fl('name', 'Nombre y apellido', 'autocomplete="name"') : ''}
-      ${fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"')}
+      ${fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"', acct.email)}
       ${fl('password', 'Contraseña', `type="password" autocomplete="${reg ? 'new-password' : 'current-password'}"`)}
       ${reg ? `<p class="note">Al menos 10 caracteres.</p>${promosCheck(acct.promos)}<p class="note">Cómo cuidamos tus datos: ${privacyLink}</p>` : ''}
       <button class="btn solid wide" type="submit" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Un momento…' : reg ? 'Crear mi cuenta' : 'Ingresar'}</button>
+      ${reg ? '' : '<button class="btn wide" type="button" data-av="activate">Ya compré, activar mi cuenta</button>'}
       <button class="link-btn" type="button" data-av="${reg ? 'login' : 'register'}" style="justify-self:center">${reg ? 'Ya tengo cuenta' : 'Crear una cuenta'}</button>
       ${reg ? '' : '<button class="link-btn" type="button" data-av="forgot" style="justify-self:center">¿Olvidaste tu contraseña?</button>'}
       ${DEMO_USERS && !reg ? `<div class="demo-users"><div class="caps">Usuarios de prueba</div>${DEMO_USERS.map((u, i) => `<button type="button" class="demo-user" data-demo="${i}"><b>${esc(u.label)}</b><span>${esc(u.email)}</span><span class="money">${esc(u.password)}</span></button>`).join('')}<p class="note">Tocá uno para completar los datos y después “Ingresar”.</p></div>` : ''}
@@ -851,50 +857,91 @@ function renderAccount() {
     return;
   }
   const c = session.customer || {};
-  const tabs = `<div class="acct-tabs">${[['pedidos', 'Mis pedidos'], ['datos', 'Mis datos']].map(([k, l]) => `<button class="${acct.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="acct-tabs">${[['pedidos', 'Mis compras'], ['foto', 'Mi foto'], ['datos', 'Mis datos']].map(([k, l]) => `<button class="${acct.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
   let body = '';
-  if (acct.tab === 'pedidos') {
+  if (acct.tab === 'foto') body = photoTab(alert);
+  else if (acct.tab === 'pedidos') {
     if (!acct.orders) body = '<p class="note">Cargando tus pedidos…</p>';
-    else if (!acct.orders.length) body = '<div class="dempty" style="padding:40px 0"><div class="it">Todavía no hiciste pedidos.</div><button class="btn" data-cat="new" style="margin-top:18px">Ver la colección</button></div>';
+    else if (!acct.orders.length) body = acct.needsConfirm ? '' : '<div class="dempty" style="padding:40px 0"><div class="it">Todavía no hiciste compras.</div><button class="btn" data-cat="new" style="margin-top:18px">Ver la colección</button></div>';
     else body = acct.orders.map((o) => `<div class="order-card">
         <button class="order-head" data-open="${esc(o.number)}" aria-expanded="${acct.open === o.number}">
           <span><b>${esc(o.number)}</b><small class="note">${esc(String(o.createdAt).slice(0, 10).split('-').reverse().join('/'))} · ${((n) => `${n} ${n === 1 ? 'prenda' : 'prendas'}`)(o.items.reduce((a, i) => a + i.qty, 0))}</small></span>
           <span class="st st-${esc(o.status)}">${esc(o.statusLabel)}</span><span class="money">${fmt(o.total)}</span></button>
         ${acct.open === o.number ? `<div class="order-body">
-          ${o.items.map((i) => `<div class="tot"><span>${esc(i.name)} <small class="note">· ${esc(i.variant_label)} × ${i.qty}</small></span><span class="money">${fmt(i.unit_price * i.qty)}</span></div>`).join('')}
+          ${o.items.map((i) => `<div class="tot"><span class="acct-item">${i.image ? `<img src="${esc(sized(i.image, 480))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<span>${esc(i.name)} <small class="note">· ${esc(i.variant_label)} × ${i.qty}</small></span></span><span class="money">${fmt(i.unit_price * i.qty)}</span></div>`).join('')}
           <div class="tot"><span>${esc(o.shippingLabel)}</span><span class="money">${o.shippingCost ? fmt(o.shippingCost) : 'Sin cargo'}</span></div>
           ${o.discount ? `<div class="tot save"><span>Descuentos</span><span class="money">− ${fmt(o.discount)}</span></div>` : ''}
-          ${o.trackingNumber ? `<p class="note">Seguimiento de Correo Argentino: ${esc(o.trackingNumber)}${o.trackingStatus ? ' · ' + esc(o.trackingStatus) : ''}</p>` : ''}<button class="btn sm" type="button" data-track-order="${esc(o.number)}">Seguir mi pedido</button>
+          ${o.trackingNumber ? `<p class="note">Seguimiento de Correo Argentino: ${esc(o.trackingNumber)}${o.trackingStatus ? ' · ' + esc(o.trackingStatus) : ''}</p>` : ''}${['delivered', 'cancelled', 'refunded'].includes(o.status) ? '' : `<button class="btn sm" type="button" data-track-order="${esc(o.number)}">Seguir mi pedido</button>`}
           ${o.transfer ? `<p class="note">${o.receipts ? 'Recibimos tu comprobante. Lo estamos revisando.' : `Falta la transferencia de ${fmt(o.total)}${o.transfer.alias ? ` al alias ${esc(o.transfer.alias)}` : ''}.`}</p>${o.token ? `<a class="btn sm" href="/pedido?t=${encodeURIComponent(o.token)}">${o.receipts ? 'Ver mi pedido' : 'Ver datos y subir comprobante'}</a>` : ''}` : ''}
         </div>` : ''}
       </div>`).join('');
+    if (acct.orders && acct.needsConfirm) body = `<div class="acct-note"><b>¿Compraste antes con este email?</b>${acct.confirmSent ? esc(acct.confirmSent) : 'Confirmá que es tuyo y acá aparecen todas tus compras. <button class="link-btn" type="button" data-confirm-mail>Mandarme el link</button>'}</div>` + body;
+    else if (acct.orders && !c.birthday) body = '<div class="acct-note"><b>¿Cuándo es tu cumpleaños?</b>Contanos y lo tenemos presente. <button class="link-btn" type="button" data-tab="datos">Agregarlo</button></div>' + body;
   } else {
+    const [bm, bd] = (c.birthday || '-').split('-').map(Number);
     body = `<form class="co" id="meForm" novalidate>${alert}
       ${fl('name', 'Nombre y apellido', 'autocomplete="name"', c.name)}
       <div class="fl"><label>Email</label><input value="${esc(c.email)}" disabled></div>
       <div class="row2">${fl('phone', 'Teléfono', 'type="tel" inputmode="tel"', c.phone)}${fl('dni', 'DNI', 'inputmode="numeric"', c.dni)}</div>
-      <button class="btn solid wide" type="submit">Guardar mis datos</button></form>`;
+      <div class="fl"><label for="a-day">Mi cumpleaños</label><div class="row2"><select id="a-day" name="day"><option value="">Día</option>${Array.from({ length: 31 }, (_, i) => `<option ${bd === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><select name="month" aria-label="Mes del cumpleaños"><option value="">Mes</option>${MONTHS.map((m, i) => `<option value="${i + 1}" ${bm === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${E.birthday ? `<span class="err">${esc(E.birthday)}</span>` : ''}</div>
+      <button class="btn solid wide" type="submit">Guardar mis datos</button></form>
+      <details class="acct-pass" ${acct.passOpen ? 'open' : ''}><summary>Cambiar mi contraseña</summary><form class="co" id="passForm" novalidate>
+        ${acct.passError ? `<div class="alert" role="alert">${esc(acct.passError)}</div>` : ''}
+        ${fl('current', 'Contraseña actual', 'type="password" autocomplete="current-password"')}${fl('next', 'Contraseña nueva', 'type="password" autocomplete="new-password"')}
+        <p class="note">Al menos 10 caracteres. Se cierra tu sesión en los demás dispositivos.</p>
+        <button class="btn wide" type="submit">Cambiar contraseña</button></form></details>`;
   }
   $('#acct').innerHTML = h(`Hola, ${esc((c.name || '').split(' ')[0] || 'bienvenida')}`) + `<div class="dbody">${tabs}${body}</div>
     <div class="dfoot"><button class="link-btn" id="logoutBtn" style="justify-self:center">Cerrar sesión</button></div>`;
 }
+// Mi foto: la misma que usa el probador. Se guarda en la cuenta y sólo la ve ella.
+function photoTab(alert) {
+  const has = !!session.customer?.photo;
+  return `<div class="co acct-photo">${alert}
+    ${has ? `<div class="acct-pic">${tr.photoAt === session.customer.photo && tr.photo ? `<img src="${esc(tr.photo)}" alt="Tu foto">` : '<p class="note">Cargando tu foto…</p>'}</div>` : ''}
+    <p class="note">${has ? 'Con esta foto te probás la ropa en el probador virtual.' : 'Guardá una foto tuya y usala en el probador virtual sin volver a subirla. De cuerpo entero, de frente y con buena luz.'} La ves sólo vos y la podés cambiar o borrar cuando quieras. ${privacyLink}</p>
+    ${has ? '' : `<label class="tr-check"><input type="checkbox" data-photo-ok ${acct.photoOk ? 'checked' : ''}><span>Es una foto mía (o tengo permiso de la persona) y soy mayor de 18 años.</span></label>`}
+    ${has && CAT.tryon?.enabled ? '<button class="btn solid wide" type="button" data-photo-try>Ir al probador</button>' : ''}
+    <label class="btn ${has ? '' : 'solid'} wide ${has || acct.photoOk ? '' : 'off'}" for="acctFile">${acct.busy ? 'Guardando…' : has ? 'Cambiar mi foto' : 'Subir mi foto'}</label>
+    ${has ? '<button class="link-btn" type="button" data-photo-del style="justify-self:center">Borrar mi foto</button>' : ''}
+    <input type="file" id="acctFile" accept="image/*" hidden></div>`;
+}
+async function showAccountPhoto() {
+  if (!session.customer?.photo) return;
+  if (!(await loadAccountPhoto())) acct.error = 'No pudimos cargar tu foto. Probá de nuevo en un momento.';
+  if (acct.tab === 'foto' && acct.view === 'account') renderAccount();
+}
 function bindAccount() {
-  $('#userBtn').addEventListener('click', openAccount);
+  $('#userBtn').addEventListener('click', () => openAccount());
   $('#acct').addEventListener('click', async (e) => {
     const t = e.target;
-    const av = t.closest('[data-av]'); if (av) { acct.view = av.dataset.av; acct.error = ''; acct.errors = {}; acct.sent = ''; renderAccount(); return; }
+    const av = t.closest('[data-av]'); if (av) { acct.email = $('#a-email')?.value || acct.email; acct.view = av.dataset.av; acct.error = ''; acct.errors = {}; acct.sent = ''; renderAccount(); return; }
     const d = t.closest('[data-demo]');
     if (d) { const u = DEMO_USERS[Number(d.dataset.demo)]; $('#a-email').value = u.email; $('#a-password').value = u.password; $('#a-password').focus(); return; }
-    const tab = t.closest('[data-tab]'); if (tab) { acct.tab = tab.dataset.tab; acct.error = ''; renderAccount(); return; }
+    const tab = t.closest('[data-tab]'); if (tab) { acct.tab = tab.dataset.tab; acct.error = ''; acct.errors = {}; acct.passError = ''; acct.passOpen = false; renderAccount(); if (acct.tab === 'foto') showAccountPhoto(); return; }
+    if (t.closest('[data-confirm-mail]')) { try { acct.confirmSent = (await api('/api/account/confirm-link', {})).message; } catch (err) { acct.error = err.message; } renderAccount(); return; }
+    if (t.closest('[data-photo-try]')) { closeAll(); openTryon(null); return; }
+    if (t.closest('[data-photo-del]')) { try { await removeAccountPhoto(); forgetTryPhoto(); toast('Borramos tu foto'); } catch (err) { acct.error = err.message; } renderAccount(); return; }
+    if (t.closest('label.off')) { e.preventDefault(); acct.error = 'Confirmá que la foto es tuya para seguir.'; renderAccount(); return; }
     const op = t.closest('[data-open]'); if (op) { acct.open = acct.open === op.dataset.open ? null : op.dataset.open; renderAccount(); return; }
     if (t.closest('#logoutBtn')) { await api('/api/auth/logout', {}); await loadSession(); closeAll(); toast('Cerraste sesión'); return; }
     if (t.closest('[data-close]')) closeAll();
+  });
+  $('#acct').addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.matches('[data-photo-ok]')) { acct.photoOk = t.checked; acct.error = ''; renderAccount(); return; }
+    if (t.id !== 'acctFile' || !t.files[0] || acct.busy) return;
+    const file = t.files[0];
+    acct.busy = true; acct.error = ''; renderAccount();
+    try { await saveAccountPhoto(await shrinkPhoto(file)); toast('Guardamos tu foto'); } catch (err) { acct.error = err.message; }
+    acct.busy = false; renderAccount();
   });
   $('#acct').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     acct.error = ''; acct.errors = {};
     if (e.target.elements.promos) f.promos = acct.promos = e.target.elements.promos.checked;
+    if (f.email !== undefined) acct.email = f.email;
     if (e.target.id === 'forgotForm') {
       acct.busy = true; renderAccount();
       try { const r = await api('/api/auth/forgot', f); acct.sent = r.message; } catch (err) { acct.error = err.message; }
@@ -902,7 +949,12 @@ function bindAccount() {
     }
     if (e.target.id === 'resetForm') {
       acct.busy = true; renderAccount();
-      try { await api('/api/auth/reset', { token: acct.resetToken, password: f.password }); acct.busy = false; acct.view = 'login'; acct.sent = ''; toast('Listo, ya podés ingresar con tu nueva contraseña'); renderAccount(); }
+      try {
+        const r = await api('/api/auth/reset', { token: acct.resetToken, password: f.password });
+        acct.busy = false; acct.sent = '';
+        if (r.type === 'customer') { await loadSession(); toast('Listo, ya estás en tu cuenta'); acct.tab = 'pedidos'; openAccount(); }
+        else { acct.view = 'login'; toast('Listo, ya podés ingresar con tu nueva contraseña'); renderAccount(); }
+      }
       catch (err) { acct.busy = false; acct.error = err.message; renderAccount(); }
       return;
     }
@@ -911,6 +963,7 @@ function bindAccount() {
       try {
         const r = await api(acct.view === 'register' ? '/api/auth/register' : '/api/auth/login', f);
         acct.busy = false;
+        if (r.type === 'activate') { acct.view = 'activate'; acct.sent = r.message; renderAccount(); return; }
         await loadSession();
         if (r.type === 'staff') { toast(`Hola, ${(r.name || '').split(' ')[0]} · ${r.roleLabel}`); goPanel(); return; }
         toast(`Hola, ${(r.name || '').split(' ')[0]}`);
@@ -920,7 +973,12 @@ function bindAccount() {
     }
     if (e.target.id === 'meForm') {
       try { await api('/api/account/me', f, 'PUT'); await loadSession(); toast('Datos guardados'); renderAccount(); }
-      catch (err) { acct.error = err.message; renderAccount(); }
+      catch (err) { acct.error = err.message; acct.errors = err.data?.errors || {}; renderAccount(); }
+    }
+    if (e.target.id === 'passForm') {
+      acct.passOpen = true; acct.passError = '';
+      try { await api('/api/account/password', f); acct.passOpen = false; toast('Contraseña cambiada'); } catch (err) { acct.passError = err.message; }
+      renderAccount();
     }
   });
 }
@@ -1058,6 +1116,7 @@ function skeleton() {
   $('#grid').innerHTML = Array.from({ length: 8 }, () => '<div class="card"><div class="img skel"></div><div class="skel" style="height:18px;width:70%"></div><div class="skel" style="height:14px;width:40%"></div></div>').join('');
 }
 
+let sessionReady = null;
 async function start() {
   bindGlobal(); bindHero(); bindModal(); bindDrawer(); bindAccount(); bindTrack(); bindTryon();
   skeleton();
@@ -1074,7 +1133,7 @@ async function start() {
     return;
   }
   renderStatic(); renderHero(); renderCats(); renderGrid(); updateCount();
-  loadSession();
+  sessionReady = loadSession();
   // La vista previa avisa cuando cambia la sesión desde el panel o pide abrir una prenda.
   window.addEventListener('samadhi-session', loadSession);
   window.addEventListener('samadhi-open', (e) => { if (e.detail?.slug) openProduct(e.detail.slug); });
@@ -1102,6 +1161,19 @@ async function handleLinks() {
   // Código de descuento que llega por email ("Lo que te probaste"): queda guardado y se aplica en la bolsa.
   if (q.get('cupon')) { const k = q.get('cupon').toUpperCase().slice(0, 40); try { localStorage.setItem('samadhi-cupon', k); } catch {} co.form.coupon = k; toast(`Tu código ${k} se aplica al pagar`); clearQ(); }
   if (q.get('reset')) { acct.resetToken = q.get('reset'); acct.view = 'reset'; renderAccount(); openLayer('#acct'); clearQ(); }
+  // Links de los emails a Mi cuenta: hace falta saber primero quién está ingresada.
+  if (q.get('confirmar') || q.get('cuenta')) {
+    const token = q.get('confirmar'); clearQ();
+    await sessionReady;
+    if (token) {
+      try {
+        const r = await api('/api/auth/confirm', { token });
+        if (r.choosePassword) { acct.resetToken = token; acct.view = 'reset'; acct.error = ''; acct.sent = ''; renderAccount(); openLayer('#acct'); return; }
+        await loadSession(); toast('Confirmamos tu email');
+      } catch (err) { toast(err.message); }
+    }
+    acct.tab = 'pedidos'; openAccount('activate');
+  }
 }
 
 // "Tenés un carrito esperándote": aviso discreto al volver con prendas en la bolsa.
@@ -1356,7 +1428,7 @@ const TRY_KEY = 'samadhi-probador-foto';
 const own = () => (CAT.tryon?.engine || 'samadhi') === 'samadhi' || tr.fallback;
 const iaName = () => (CAT.tryon?.engine === 'gemini' ? 'Google (Gemini)' : 'el servicio de IA');
 const tryonOk = (p) => !!(CAT.tryon?.enabled && p && p.images.length && (own() ? CAT.tryon.garments?.[p.id] : !p.categories.some((id) => (CAT.tryon.hidden || []).includes(id))));
-const tr = { fallback: false, p: null, img: 0, color: '', photo: null, base: null, result: null, look: [], status: 'photo', error: '', note: '', remember: false, consent: false, picking: false, q: '', log: null, mock: false, cmp: 50, body: null, bodyImg: null, size: '', live: null };
+const tr = { fallback: false, p: null, img: 0, color: '', photo: null, base: null, result: null, look: [], status: 'photo', error: '', note: '', remember: false, consent: false, picking: false, q: '', log: null, mock: false, cmp: 50, body: null, bodyImg: null, size: '', live: null, photoAt: null };
 try { const saved = localStorage.getItem(TRY_KEY); if (saved) { tr.photo = saved; tr.remember = true; tr.consent = true; } } catch {}
 let ENGINE = null;
 async function engine() {
@@ -1379,6 +1451,18 @@ function resumeTryon() { if (!pendingTryon || tryonNeedsLogin()) return; const {
 function openTryon(p, img = 0, color = '') {
   if (!CAT.tryon?.enabled) return;
   if (tryonNeedsLogin()) return askLoginForTryon(p, img);
+  // La foto guardada en la cuenta se baja la primera vez que hace falta.
+  if (session.customer?.photo && tr.photoAt !== session.customer.photo && !tr.skipAccount) {
+    lastFocus = document.activeElement;
+    tr.p = p && tryonOk(p) ? p : null; tr.base = null; tr.result = null; tr.status = 'loading'; tr.error = ''; renderTryon();
+    $('#scrim').classList.add('on'); $('#tryon').classList.add('on'); document.body.style.overflow = 'hidden';
+    loadAccountPhoto().then((ok) => {
+      if (!$('#tryon').classList.contains('on')) { tr.status = 'photo'; return; }
+      tr.skipAccount = true; openTryon(p, img, color); tr.skipAccount = false;
+      if (!ok) { tr.error = 'No pudimos cargar la foto de tu cuenta. Podés subirla de nuevo.'; renderTryon(); }
+    });
+    return;
+  }
   tr.p = p && tryonOk(p) ? p : null; tr.img = img; tr.color = tr.p ? (tr.p.colors.includes(color) ? color : firstColorOf(tr.p)) : ''; tr.error = ''; tr.note = ''; tr.result = null; tr.mock = false; tr.base = tr.photo; tr.picking = !tr.p; tr.size = '';
   if (!own()) tr.look = [];
   tr.status = tr.photo ? 'ready' : 'photo';
@@ -1388,6 +1472,29 @@ function openTryon(p, img = 0, color = '') {
   if (own() && tr.photo && !tr.body) analyzePhoto();
   else if (own() && tr.p && tr.body && !tr.look.some((x) => x.p.id === tr.p.id)) addToLook(tr.p);
   else if (own() && tr.look.length) drawLook();
+}
+// Foto de la cuenta: con sesión se guarda en la cuenta (sirve en cualquier dispositivo); sin sesión, en el navegador.
+function setTryPhoto(photo, at = null) {
+  tr.photo = photo; tr.base = photo; tr.photoAt = at; tr.result = null; tr.mock = false; tr.body = null; tr.look = []; tr.consent = true; tr.remember = !!at;
+}
+function forgetTryPhoto() {
+  try { localStorage.removeItem(TRY_KEY); } catch {}
+  Object.assign(tr, { photo: null, base: null, photoAt: null, remember: false, result: null, mock: false, look: [], body: null, consent: false });
+}
+async function loadAccountPhoto() {
+  if (tr.photo && tr.photoAt === session.customer.photo) return true;
+  try { const r = await api('/api/account/photo'); setTryPhoto(r.photo, r.at); session.customer.photo = r.at; return true; } catch { return false; }
+}
+async function saveAccountPhoto(photo) {
+  const r = await api('/api/account/photo', { photo }, 'PUT');
+  try { localStorage.removeItem(TRY_KEY); } catch {}
+  if (session.customer) session.customer.photo = r.at;
+  if (tr.photo === photo) { tr.photoAt = r.at; tr.remember = true; } else setTryPhoto(photo, r.at);
+}
+async function removeAccountPhoto() {
+  if (session.customer?.photo) await api('/api/account/photo', {}, 'DELETE');
+  if (session.customer) session.customer.photo = null;
+  tr.photoAt = null;
 }
 async function shrinkPhoto(file) {
   if (!/^image\//.test(file.type)) throw new Error('Elegí una foto (JPG o PNG).');
@@ -1478,7 +1585,8 @@ function renderTryon() {
   const busy = tr.status === 'analyzing' || tr.status === 'working';
   const busyTxt = tr.status === 'analyzing' ? (ENGINE ? 'Mirando tu foto…' : 'Preparando el probador…') : own() ? 'Calzando la prenda…' : 'Probándote la prenda…';
   let stage;
-  if (tr.live) stage = `<div class="tr-photo"><canvas id="trLive" class="tr-live" aria-label="Espejo en vivo"></canvas><button class="btn sm tr-live-stop" type="button" data-live-stop>Volver a mi foto</button></div>`;
+  if (tr.status === 'loading') stage = '<div class="tr-photo busy"><div class="tr-wait" role="status">Cargando tu foto…</div></div>';
+  else if (tr.live) stage = `<div class="tr-photo"><canvas id="trLive" class="tr-live" aria-label="Espejo en vivo"></canvas><button class="btn sm tr-live-stop" type="button" data-live-stop>Volver a mi foto</button></div>`;
   else if (tr.mock) stage = `<div class="tr-mock"><img src="${esc(tr.base)}" alt="Tu foto"><div class="tr-mock-g">${imgTag(p, imagesFor(p, tr.color)[tr.img], { sizes: '200px' })}</div>
         <div class="tr-mock-note"><b>Modo prueba</b> Con el servicio conectado, acá ves tu foto con ${esc(p.name)} puesta, generada con IA.</div></div>`;
   else if (tr.result) stage = `<div class="tr-cmp" style="--x:${tr.cmp}%"><img class="a" src="${esc(tr.result)}" alt="Vos con ${esc((own() ? tr.look.map((x) => x.p.name).join(' y ') : p.name))}"><img class="b" src="${esc(tr.base)}" alt="Tu foto original"><span class="tr-cmp-line" aria-hidden="true"></span>
@@ -1495,14 +1603,16 @@ function renderTryon() {
       <div><div class="caps" style="color:var(--suave)">Prenda</div><div class="tr-g-name">${esc(p.name)}</div><div class="money">${transferPct() ? `${fmt(transferPrice(nowPrice(p)))} con transferencia · ${fmt(nowPrice(p))} con tarjeta` : fmt(nowPrice(p))}</div>
       ${!own() && p.colors.length > 1 ? `<div class="tr-colors" aria-label="Color">${p.colors.map((c) => `<button type="button" class="sw ${c === tr.color ? 'on' : ''}" data-tcolor="${esc(c)}" title="${esc(c)}" aria-label="${esc(c)}" style="background:${colorHex(c)}"></button>`).join('')}<span class="tr-color-name">${esc(tr.color)}</span></div>` : ''}
       <button class="link-btn" type="button" data-repick>Cambiar de prenda</button></div></div>` : '';
-  const privacy = own() ? 'Tu foto no sale de tu celular: el probador funciona en tu navegador y no la guardamos.' : `Tu foto se envía a ${iaName()} sólo para generar la imagen; la tienda no la guarda.`;
+  const privacy = own() ? 'Tu foto no sale de tu celular, salvo que elijas guardarla en tu cuenta.' : `Tu foto se envía a ${iaName()} sólo para generar la imagen; la tienda no la guarda, salvo que elijas dejarla en tu cuenta.`;
+  const keepLabel = session.customer ? 'Guardar mi foto en mi cuenta para la próxima. La veo sólo yo.' : 'Guardar mi foto en este dispositivo';
   const sizes = () => {
     const v = p.variants.filter(avail);
     return `${p.sizes.length ? `<div class="opt-label caps">Talle</div><div class="sizes">${p.sizes.map((sz) => { const ok = v.some((x) => x.size === sz); return `<button class="sz ${tr.size === sz ? 'on' : ''} ${ok ? '' : 'no'}" data-tsize="${esc(sz)}" ${ok ? '' : 'aria-disabled="true"'}>${esc(sz)}</button>`; }).join('')}</div>` : ''}
       <button class="btn solid wide" type="button" data-tadd>${p.sizes.length > 1 && !tr.size ? 'Elegí un talle' : 'Sumar a la bolsa'}</button>`;
   };
   let side = '';
-  if (tr.picking || !p) side = picker;
+  if (tr.status === 'loading') side = garment;
+  else if (tr.picking || !p) side = picker;
   else if (!tr.base) {
     side = `${garment}<div class="tr-step"><div class="caps">1 · Tu foto</div>${tips}
       <label class="tr-check"><input type="checkbox" data-consent ${tr.consent ? 'checked' : ''}> <span>Es una foto mía (o tengo permiso de la persona) y soy mayor de 18 años.</span></label>
@@ -1524,12 +1634,12 @@ function renderTryon() {
       ${tr.look.some((x) => x.p.id === p.id) ? sizes() : ''}
       <div class="tr-row">${tr.look.length ? '<button class="btn sm" type="button" data-more>Sumar otra prenda</button>' : ''}${tr.live ? '' : `<button class="btn sm" type="button" data-live ${tr.look.length ? '' : 'disabled'}>Espejo con la cámara</button>`}</div>
       <p class="note">Es una simulación: muestra cómo combina y el largo aproximado. El calce real depende del talle; si dudás, escribinos.</p>
-      <label class="tr-check"><input type="checkbox" data-remember ${tr.remember ? 'checked' : ''}> <span>Guardar mi foto en este dispositivo</span></label>
+      <label class="tr-check"><input type="checkbox" data-remember ${tr.remember ? 'checked' : ''}> <span>${keepLabel}</span></label>
       <div class="tr-row"><label class="link-btn" for="trFile">Usar otra foto</label>${tr.photo ? '<button class="link-btn" type="button" data-forget>Borrar mi foto</button>' : ''}${tr.result ? `<a class="link-btn" href="${esc(tr.result)}" download="samadhi-probador.jpg">Descargar</a>` : ''}</div></div>`;
   } else if (!tr.result && !tr.mock) {
     side = `${garment}<div class="tr-step">${tr.look.length ? `<div class="tr-look">Tu look: ${tr.look.map((x) => esc(x.name)).join(' + ')}</div>` : ''}
       <button class="btn solid wide" type="button" data-go-try ${busy ? 'disabled' : ''}>${busy ? 'Generando…' : 'Probármelo'}</button>
-      <label class="tr-check"><input type="checkbox" data-remember ${tr.remember ? 'checked' : ''}> <span>Guardar mi foto en este dispositivo para probar otras prendas</span></label>
+      <label class="tr-check"><input type="checkbox" data-remember ${tr.remember ? 'checked' : ''}> <span>${keepLabel}</span></label>
       <div class="tr-row"><label class="link-btn" for="trFile">Usar otra foto</label>${tr.photo ? '<button class="link-btn" type="button" data-forget>Borrar mi foto</button>' : ''}</div></div>`;
   } else {
     side = `${garment}<div class="tr-step">
@@ -1595,7 +1705,7 @@ function bindTryon() {
     const nd = t.closest('[data-nudge]');
     if (nd) { const cur = tr.look.at(-1); const [x, y] = nd.dataset.nudge.split(',').map(Number); const step = (tr.body?.W || 600) * 0.012; cur.adj.dx += x * step; cur.adj.dy += y * step; tr.adjOpen = true; return drawLook(true); }
     if (t.closest('[data-reset]')) { const cur = tr.look.at(-1); cur.adj = { dx: 0, dy: 0, scale: 0, length: 0 }; tr.adjOpen = true; drawLook(); return renderTryon(); }
-    if (t.closest('[data-forget]')) { try { localStorage.removeItem(TRY_KEY); } catch {} tr.photo = null; tr.base = null; tr.remember = false; tr.result = null; tr.mock = false; tr.look = []; tr.body = null; toast('Borramos tu foto'); return renderTryon(); }
+    if (t.closest('[data-forget]')) { removeAccountPhoto().then(() => { forgetTryPhoto(); toast('Borramos tu foto'); }, (err) => { tr.error = err.message; }).then(renderTryon); return; }
     const ts = t.closest('[data-tsize]'); if (ts && !ts.classList.contains('no')) { tr.size = ts.dataset.tsize; return renderTryon(); }
     if (t.closest('[data-tadd]')) {
       const p = tr.p; const size = p.sizes.length === 1 ? p.sizes[0] : tr.size;
@@ -1615,11 +1725,17 @@ function bindTryon() {
   el.addEventListener('change', async (e) => {
     const t = e.target;
     if (t.matches('[data-consent]')) { tr.consent = t.checked; tr.error = ''; return renderTryon(); }
+    if (t.matches('[data-remember]') && session.customer) {
+      tr.remember = t.checked; tr.error = '';
+      try { if (t.checked) await saveAccountPhoto(tr.photo); else { await removeAccountPhoto(); try { localStorage.removeItem(TRY_KEY); } catch {} } toast(t.checked ? 'Guardamos tu foto en tu cuenta' : 'Sacamos tu foto de tu cuenta'); } catch (err) { tr.remember = !t.checked; tr.error = err.message; renderTryon(); }
+      return;
+    }
     if (t.matches('[data-remember]')) { tr.remember = t.checked; try { if (t.checked && tr.photo) localStorage.setItem(TRY_KEY, tr.photo); else localStorage.removeItem(TRY_KEY); } catch {} return; }
     if (t.id === 'trFile' && t.files[0]) {
       try {
         tr.photo = await shrinkPhoto(t.files[0]); tr.base = tr.photo; tr.result = null; tr.mock = false; tr.error = ''; tr.consent = true; tr.status = 'ready'; tr.body = null;
-        if (tr.remember) try { localStorage.setItem(TRY_KEY, tr.photo); } catch {}
+        if (tr.remember && session.customer) saveAccountPhoto(tr.photo).then(() => toast('Actualizamos la foto de tu cuenta'), (err) => { tr.error = err.message; renderTryon(); });
+        else if (tr.remember) try { localStorage.setItem(TRY_KEY, tr.photo); } catch {}
         stopLive();
         if (own()) { const keep = tr.look.map((x) => x.p); tr.look = []; renderTryon(); await analyzePhoto(); for (const p of keep) if (p.id !== tr.p?.id) await addToLook(p); return; }
       } catch (err) { tr.error = err.message; }

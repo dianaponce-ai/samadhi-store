@@ -23,6 +23,13 @@ Tienda propia para **samadhistyle.com.ar**: vidriera con la identidad de Samadhi
 - **Gerente de tienda:** pedidos (estados, envíos, notas), productos, stock, categorías, clientes, cupones y banners. No ve configuración, importación ni usuarios, y no puede devolver dinero ni eliminar productos.
 - Los usuarios del equipo y su rol se manejan en *Usuarios*.
 
+- La clave de otra persona del equipo se cambia en *Usuarios → Cambiar clave*; la de una clienta, desde su ficha en *Clientes* (mandarle un link o, sólo administración, ponerle una nueva). Al cambiar una clave se cierran las sesiones abiertas.
+
+**Cuentas de las clientas** (`server/lib/accounts.js`)
+- Toda clienta que compró (también las importadas de Tiendanube) ya tiene su cuenta. Está "sin activar" hasta que elige su clave con el link que pide desde *Ingresar → Ya compré, activar mi cuenta*, o que se le manda desde su ficha.
+- Las compras anteriores se ven sólo después de comprobar que el email es suyo. Registrarse con el email de una clienta existente no da acceso: manda el link a esa casilla.
+- En *Mi cuenta*: compras (sólo lectura), foto para el probador, datos, cumpleaños (día y mes) y cambio de clave. La foto está en la tabla `customer_photos`, no pasa por `/uploads` y no se ve en el panel.
+
 **Automático**
 - El stock se descuenta cuando Mercado Pago aprueba el pago (una sola vez, aunque el aviso llegue repetido) y se repone si se cancela o se devuelve.
 - Los pedidos que no se pagan en 72 horas se cancelan solos.
@@ -155,7 +162,7 @@ La clienta sube su foto, elige la prenda y Gemini genera una foto nueva de ella 
 3. **Demo de Vercel:** en el proyecto de Vercel → **Settings → Environment Variables** → agregá `GEMINI_API_KEY` y volvé a publicar (Deployments → ⋯ → Redeploy). La demo usa la función `api/probador.js`.
 4. Sin clave, o si Gemini no responde, la tienda usa sola el motor propio (el de abajo) y lo avisa.
 
-La foto de la clienta viaja a Google sólo para generar la imagen; la tienda no la guarda. Con facturación activa, Google no usa ese contenido para mejorar sus productos. El modelo se puede cambiar con `GEMINI_IMAGE_MODEL` (por defecto `gemini-2.5-flash-image`).
+La foto de la clienta viaja a Google sólo para generar la imagen; la tienda la guarda sólo si ella elige dejarla en su cuenta. Con facturación activa, Google no usa ese contenido para mejorar sus productos. El modelo se puede cambiar con `GEMINI_IMAGE_MODEL` (por defecto `gemini-2.5-flash-image`).
 
 
 En cada prenda aparece **Probátelo** y en el menú, **Probador**. Hay dos motores; se elige en Panel → Probador → Ajustes.

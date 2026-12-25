@@ -167,15 +167,16 @@ export async function createOrder(body, loggedCustomerId = null) {
   const total = subtotal - discount + shippingCost;
   const order = tx(() => {
     let customer = loggedCustomerId ? { id: loggedCustomerId } : get('SELECT id FROM customers WHERE email = ?', email);
-    if (customer) run('UPDATE customers SET name=?, phone=?, dni=? WHERE id=?', name, phone, dni, customer.id);
+    // Si la clienta ya eligió su clave, una compra sin ingresar no le cambia los datos de su cuenta.
+    if (customer) run(`UPDATE customers SET name=?, phone=?, dni=? WHERE id=?${loggedCustomerId ? '' : ' AND password_hash IS NULL'}`, name, phone, dni, customer.id);
     else customer = { id: Number(run('INSERT INTO customers(email,name,phone,dni) VALUES(?,?,?,?)', email, name, phone, dni).lastInsertRowid) };
     savePromoChoice(customer.id, body.promos);
     const number = nextOrderNumber();
     const token = randomToken(18);
     const id = Number(run(`INSERT INTO orders(number, token, customer_id, email, name, phone, dni, subtotal, discount, shipping_cost, total,
-        coupon_code, shipping_method, shipping_address, shipping_branch, customer_note, payment_method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        coupon_code, shipping_method, shipping_address, shipping_branch, customer_note, payment_method, by_account) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       number, token, customer.id, email, name, phone, dni, subtotal, discount, shippingCost, total,
-      coupon?.code || '', method, JSON.stringify(addr), String(ship.branch || ''), String(body.note || '').slice(0, 500), payWith === 'transferencia' ? 'transferencia' : '').lastInsertRowid);
+      coupon?.code || '', method, JSON.stringify(addr), String(ship.branch || ''), String(body.note || '').slice(0, 500), payWith === 'transferencia' ? 'transferencia' : '', loggedCustomerId || null).lastInsertRowid);
     for (const i of items) {
       run('INSERT INTO order_items(order_id, product_id, variant_id, name, variant_label, sku, image, unit_price, qty) VALUES(?,?,?,?,?,?,?,?,?)',
         id, i.product_id, i.variant_id, i.name, i.variant_label, i.sku, i.image, i.unit_price, i.qty);

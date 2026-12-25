@@ -244,6 +244,9 @@ CREATE TABLE IF NOT EXISTS webhook_log (
 for (const [table, col, def] of [
   ['admin_users', 'role', "TEXT NOT NULL DEFAULT 'admin'"],
   ['customers', 'password_hash', 'TEXT'],
+  ['customers', 'birthday', 'TEXT'], // cumpleaños, "MM-DD"
+  ['customers', 'email_verified_at', 'TEXT'], // cuándo comprobó que el email es suyo
+  ['orders', 'by_account', 'INTEGER'], // cuenta con la que se hizo el pedido (vacío: compró sin ingresar)
   ['banners', 'video_url', "TEXT NOT NULL DEFAULT ''"],
   ['images', 'color', "TEXT NOT NULL DEFAULT ''"], // foto de un color puntual (vacío: foto general)
   ['orders', 'source', "TEXT NOT NULL DEFAULT ''"], // 'tiendanube': venta importada (no manda emails ni toca stock)

@@ -21,7 +21,7 @@ export function checkPassword(pw, stored) {
   const ref = Buffer.from(hashHex, 'hex');
   return ref.length === hash.length && crypto.timingSafeEqual(ref, hash);
 }
-const checkLength = (pw) => { if (String(pw || '').length < 10) throw new HttpError(422, 'La contraseña necesita al menos 10 caracteres.'); };
+export const checkLength = (pw) => { if (String(pw || '').length < 10) throw new HttpError(422, 'La contraseña necesita al menos 10 caracteres.'); };
 
 export function createAdmin(email, password, name = '', role = 'admin') {
   checkLength(password);
@@ -37,19 +37,18 @@ export function ensureFirstAdmin() {
   }
 }
 
-/** Cuenta de clienta: si ya compró como invitada, se le agrega la contraseña a la misma ficha. */
+/** Cuenta nueva. Si el email ya es de una clienta sin clave (compró antes), devuelve su ficha en `pending` sin tocarla:
+ * la clave se elige desde el link que le llega, para que nadie vea compras ajenas con sólo saber el email. */
 export function registerCustomer({ name, email, password, phone = '', dni = '' }) {
   email = String(email || '').toLowerCase().trim();
   if (String(name || '').trim().length < 3) throw new HttpError(422, 'Escribí tu nombre y apellido.', { errors: { name: 'Escribí tu nombre y apellido.' } });
   if (!isEmail(email)) throw new HttpError(422, 'Revisá el email.', { errors: { email: 'Revisá el email.' } });
   checkLength(password);
-  const ex = get('SELECT id, password_hash FROM customers WHERE email = ?', email);
+  const ex = get('SELECT id, email, name, password_hash FROM customers WHERE email = ?', email);
   if (ex?.password_hash) throw new HttpError(409, 'Ya hay una cuenta con ese email. Ingresá con tu contraseña.');
-  if (ex) {
-    run('UPDATE customers SET name = ?, password_hash = ?, phone = COALESCE(NULLIF(?, \'\'), phone), dni = COALESCE(NULLIF(?, \'\'), dni) WHERE id = ?', name.trim(), hashPassword(password), phone, dni, ex.id);
-    return ex.id;
-  }
-  return Number(run('INSERT INTO customers(email, name, phone, dni, password_hash) VALUES(?,?,?,?,?)', email, name.trim(), phone, dni, hashPassword(password)).lastInsertRowid);
+  if (ex) return { pending: ex };
+  // Hay pedidos con ese email pero sin ficha: la cuenta se crea igual y los pedidos aparecen al confirmar el email.
+  return { id: Number(run('INSERT INTO customers(email, name, phone, dni, password_hash) VALUES(?,?,?,?,?)', email, name.trim(), phone, dni, hashPassword(password)).lastInsertRowid) };
 }
 
 // ── Sesiones firmadas en cookies ─────────────────────────
@@ -84,20 +83,29 @@ function cookie(res, name, value, maxAge) {
   res.append('Set-Cookie', `${name}=${value}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${secure}`);
 }
 
-export const setSession = (res, user) => cookie(res, STAFF, sign({ uid: user.id, exp: Math.floor(Date.now() / 1000) + STAFF_AGE }), STAFF_AGE);
+// Marca de la clave dentro de la sesión: al cambiar la clave, las sesiones abiertas dejan de valer.
+const sessionStamp = (hash) => crypto.createHmac('sha256', config.sessionSecret).update('sesion:' + hash).digest('base64url').slice(0, 16);
+const stampOf = (table, id) => sessionStamp(get(`SELECT password_hash FROM ${table} WHERE id = ?`, id)?.password_hash);
+
+export const setSession = (res, user) => cookie(res, STAFF, sign({ uid: user.id, v: stampOf('admin_users', user.id), exp: Math.floor(Date.now() / 1000) + STAFF_AGE }), STAFF_AGE);
 export const clearSession = (res) => cookie(res, STAFF, '', 0);
-export const setCustomerSession = (res, id) => cookie(res, CUSTOMER, sign({ cid: id, exp: Math.floor(Date.now() / 1000) + CUSTOMER_AGE }), CUSTOMER_AGE);
+export const setCustomerSession = (res, id) => cookie(res, CUSTOMER, sign({ cid: id, v: stampOf('customers', id), exp: Math.floor(Date.now() / 1000) + CUSTOMER_AGE }), CUSTOMER_AGE);
 export const clearCustomerSession = (res) => cookie(res, CUSTOMER, '', 0);
 
+function current(user, stamp) {
+  if (!user || stamp !== sessionStamp(user.password_hash)) return null;
+  const { password_hash, ...u } = user;
+  return u;
+}
 export function staffFrom(req) {
   const p = verify(readCookie(req, STAFF));
-  return p ? get('SELECT id, email, name, role FROM admin_users WHERE id = ?', p.uid) : null;
+  return p ? current(get('SELECT id, email, name, role, password_hash FROM admin_users WHERE id = ?', p.uid), p.v) : null;
 }
 /** Sólo revisa la firma y el vencimiento de la sesión, sin consultar la base. No alcanza para mostrar datos. */
 export const hasStaffSession = (req) => !!verify(readCookie(req, STAFF));
 export function customerFrom(req) {
   const p = verify(readCookie(req, CUSTOMER));
-  return p ? get('SELECT id, email, name, phone, dni, marketing_consent FROM customers WHERE id = ? AND password_hash IS NOT NULL', p.cid) : null;
+  return p ? current(get('SELECT id, email, name, phone, dni, birthday, email_verified_at, marketing_consent, password_hash FROM customers WHERE id = ? AND password_hash IS NOT NULL', p.cid), p.v) : null;
 }
 
 export function requireAdmin(req, res, next) {
@@ -130,5 +138,16 @@ export function loginLimiter(req, res, next) {
   attempts.set(req.ip, a);
   // Sólo cuentan los intentos fallidos.
   res.on('finish', () => { if (res.statusCode < 300) attempts.set(req.ip, (attempts.get(req.ip) || []).filter((t) => t !== now)); });
+  next();
+}
+
+// Pedidos de link por email (clave olvidada, activar la cuenta): cuentan todos, aunque salgan bien.
+const linkHits = new Map();
+export function linkLimiter(req, res, next) {
+  const now = Date.now();
+  const hits = (linkHits.get(req.ip) || []).filter((t) => now - t < 60 * 60e3);
+  if (hits.length >= 20) return res.status(429).json({ error: 'Demasiados pedidos. Esperá una hora y probá de nuevo.' });
+  hits.push(now);
+  linkHits.set(req.ip, hits);
   next();
 }
