@@ -257,6 +257,8 @@ export async function applyPayment(payment) {
       const detail = `Cobrado en Mercado Pago: ${fmtARS(charged)}${shippingPaid ? ` (envío aparte: ${fmtARS(shippingPaid)})` : ''} · la clienta pagó ${fmtARS(paidByCustomer)}`;
       if (!get('SELECT id FROM order_events WHERE order_id = ? AND message = ?', o.id, detail)) addEvent(o.id, 'payment', detail);
     }
+    // Si el pago cubre el total, un aviso anterior de "menor al total" era falso: queda en el historial, sin el cartel.
+    if (status === 'approved' && charged + 1 >= o.total) run("UPDATE order_events SET kind = 'payment' WHERE order_id = ? AND kind = 'alert' AND message LIKE 'El monto pagado (%'", o.id);
     const last = get('SELECT message FROM order_events WHERE order_id = ? AND kind <> ? ORDER BY id DESC LIMIT 1', o.id, 'paid');
     const msg = `Mercado Pago: ${label} (pago ${payment.id})`;
     if (last?.message !== msg) addEvent(o.id, 'payment', msg);

@@ -55,4 +55,6 @@ test('avisa sólo si de verdad se cobró de menos, y deja anotado lo cobrado una
   const b = order((await buy()).number);
   await pay(b, { transaction_amount: b.subtotal });
   assert.equal(alerts(b.id).length, 1);
+  await pay(b, { transaction_amount: b.subtotal, shipping_amount: b.shipping_cost });
+  assert.deepEqual(alerts(b.id), []);
 });
