@@ -9,7 +9,7 @@ import { config } from '../lib/config.js';
 import { mpKeys, mpKeysStatus, saveMpKeys, clearMpKeys } from '../lib/mp-keys.js';
 import { HttpError, slugify, isEmail } from '../lib/util.js';
 import { invalidateCatalog } from '../lib/catalog.js';
-import { requireAdmin, requireRole, checkPassword, setSession, clearSession, loginLimiter, createAdmin, hashPassword, ROLES } from '../lib/auth.js';
+import { requireAdmin, requireRole, staffFrom, hasStaffSession, checkPassword, setSession, clearSession, loginLimiter, createAdmin, hashPassword, ROLES } from '../lib/auth.js';
 import * as orders from '../lib/orders.js';
 import * as correo from '../integrations/correo.js';
 import { correoKeysStatus, saveCorreoKeys, clearCorreoKeys } from '../lib/correo-keys.js';
@@ -27,6 +27,7 @@ import * as probador from '../lib/probador.js';
 import * as clothSeg from '../lib/cloth-seg.js';
 import * as tryonMail from '../lib/tryon-mail.js';
 import * as promos from '../lib/promos.js';
+import { newOrders } from '../lib/new-orders.js';
 import * as fotosTn from '../lib/fotos-tn.js';
 
 export const admin = Router();
@@ -43,6 +44,15 @@ admin.post('/login', loginLimiter, (req, res) => {
 });
 admin.post('/logout', (req, res) => { clearSession(res); res.json({ ok: true }); });
 admin.get('/setup-needed', (req, res) => res.json({ needed: get('SELECT COUNT(*) AS n FROM admin_users').n === 0 }));
+
+// Alarma de pedidos: va antes de requireAdmin porque se consulta cada 20 segundos y, si no hay nada nuevo, no toca la base.
+admin.get('/orders/new', wrap(async (req, res) => {
+  const expired = () => res.status(401).json({ error: 'Tu sesión venció. Volvé a entrar.' });
+  if (!hasStaffSession(req)) return expired();
+  const r = await newOrders(int(req.query.after), () => staffFrom(req));
+  if (!r) return expired();
+  res.set('Cache-Control', 'private, no-store').json(r);
+}));
 
 admin.use(requireAdmin);
 admin.get('/me', (req, res) => res.json({ ...req.admin, roleLabel: ROLES[req.admin.role] }));

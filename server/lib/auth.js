@@ -93,6 +93,8 @@ export function staffFrom(req) {
   const p = verify(readCookie(req, STAFF));
   return p ? get('SELECT id, email, name, role FROM admin_users WHERE id = ?', p.uid) : null;
 }
+/** Sólo revisa la firma y el vencimiento de la sesión, sin consultar la base. No alcanza para mostrar datos. */
+export const hasStaffSession = (req) => !!verify(readCookie(req, STAFF));
 export function customerFrom(req) {
   const p = verify(readCookie(req, CUSTOMER));
   return p ? get('SELECT id, email, name, phone, dni, marketing_consent FROM customers WHERE id = ? AND password_hash IS NOT NULL', p.cid) : null;

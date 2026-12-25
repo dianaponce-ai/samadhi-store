@@ -36,6 +36,7 @@ export default function handler(req, res) {
     res.setHeader('Content-Type', 'application/json');
     return res.end('{"ok":true}');
   }
-  try { maybeRunJobs(); } catch (e) { console.error('[tareas]', e.message); }
+  // La alarma del panel pregunta cada 20 segundos: no dispara tareas, para no despertar la base cada vez.
+  if (!req.url.startsWith('/api/admin/orders/new')) try { maybeRunJobs(); } catch (e) { console.error('[tareas]', e.message); }
   return app(req, res);
 }

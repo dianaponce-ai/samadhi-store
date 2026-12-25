@@ -322,3 +322,14 @@ td.r, th.r { text-align: right; }
 .card h2 { color: var(--oliva-osc); }
 .login-box .brand .w { color: var(--oliva); }
 .idea h2 { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink); }
+
+/* Alarma de pedidos */
+.alarm { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 12px; white-space: nowrap; }
+.alarm::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+.alarm[data-state="on"]::before { background: var(--ok); }
+.alarm[data-state="wait"] { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+.alarm[data-state="wait"]::before { background: var(--warn); }
+.alarm[data-state="off"] { color: var(--muted); }
+.new-order { position: fixed; z-index: 60; top: calc(16px + env(safe-area-inset-top, 0px)); right: 16px; max-width: calc(100vw - 32px); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--oliva); border-left-width: 6px; border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
+.new-order div { display: grid; margin-right: 8px; }
+.new-order span { font-size: 13px; color: var(--muted); }

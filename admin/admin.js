@@ -1690,6 +1690,88 @@ async function viewLince() {
   };
 }
 
+// ── Alarma de pedidos ────────────────────────────────────
+// Suena cuando un pedido queda pagado, en cada dispositivo que tenga el panel abierto. Prendida por defecto; se apaga por dispositivo.
+const alarm = { on: true, last: null, ctx: null, ringing: false, owed: false, rows: [], timer: 0, busy: false, title: document.title };
+try { alarm.on = localStorage.getItem('samadhi-alarma') !== 'no'; alarm.last = localStorage.getItem('samadhi-ultimo-pago') === null ? null : Number(localStorage.getItem('samadhi-ultimo-pago')) || 0; } catch {}
+const soundReady = () => alarm.ctx?.state === 'running';
+function renderAlarm() {
+  const b = $('#alarm'); if (!b) return;
+  const st = !alarm.on ? 'off' : soundReady() ? 'on' : 'wait';
+  b.hidden = false; b.dataset.state = st; b.setAttribute('aria-pressed', alarm.on);
+  b.textContent = { off: 'Alarma apagada', on: 'Alarma prendida', wait: 'Tocá para que suene' }[st];
+  b.title = { off: 'Tocá para que suene cuando entra un pedido pagado', on: 'Suena cuando entra un pedido pagado. Tocá para apagarla', wait: 'El navegador no deja sonar hasta que tocás la página' }[st];
+}
+// Los navegadores sólo permiten sonido después de un toque o una tecla en la página.
+async function unlockSound() {
+  if (!alarm.on || soundReady()) return;
+  try {
+    if (!alarm.ctx) { alarm.ctx = new (window.AudioContext || window.webkitAudioContext)(); alarm.ctx.onstatechange = renderAlarm; }
+    await alarm.ctx.resume();
+  } catch {}
+  renderAlarm();
+  if (alarm.owed && soundReady()) ring();
+}
+/** Campanilla de dos notas, tres veces (unos 4 segundos). */
+function ring() {
+  if (!alarm.on) return;
+  if (!soundReady()) { alarm.owed = true; return; }
+  alarm.owed = false;
+  if (alarm.ringing) return;
+  alarm.ringing = true; setTimeout(() => (alarm.ringing = false), 4000);
+  const c = alarm.ctx, t0 = c.currentTime + 0.05;
+  for (let i = 0; i < 3; i++) for (const [freq, at] of [[880, 0], [1318.5, 0.22], [1760, 0.44]]) for (const [mult, vol] of [[1, 0.45], [2, 0.12]]) {
+    const o = c.createOscillator(), g = c.createGain(), t = t0 + i * 1.25 + at;
+    o.frequency.value = freq * mult;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.85);
+  }
+}
+function renderNewOrders() {
+  const box = $('#newOrder'), n = alarm.rows.length;
+  document.title = n ? `(${n}) Pedido nuevo · Samadhi` : alarm.title;
+  box.hidden = !n;
+  if (!n) return;
+  const o = alarm.rows[0];
+  box.innerHTML = `<div><b>${n > 1 ? `${n} pedidos nuevos` : `Pedido nuevo ${esc(o.number)}`}</b><span>${n > 1 ? alarm.rows.slice(0, 3).map((r) => esc(r.number)).join(', ') + (n > 3 ? '…' : '') : `${esc(o.name)} · ${fmt(o.total)} · ${STATUS[o.status] || ''}`}</span></div>
+    <button class="btn sm primary" data-see>${n > 1 ? 'Ver pedidos' : 'Ver pedido'}</button><button class="btn sm" data-close>Cerrar</button>`;
+  const done = () => { alarm.rows = []; renderNewOrders(); };
+  box.querySelector('[data-see]').onclick = () => { done(); navTo(n > 1 ? 'pedidos' : 'pedido/' + o.id); };
+  box.querySelector('[data-close]').onclick = done;
+}
+async function checkNewOrders() {
+  if (alarm.busy || $('#app').hidden) return;
+  alarm.busy = true;
+  try {
+    const d = await api('/orders/new' + (alarm.last !== null ? '?after=' + alarm.last : ''));
+    alarm.last = d.last;
+    try { localStorage.setItem('samadhi-ultimo-pago', d.last); } catch {}
+    if (d.rows.length) {
+      alarm.rows = [...d.rows, ...alarm.rows];
+      renderNewOrders(); ring();
+      // Si está mirando el resumen o la primera página de pedidos, se actualiza sola.
+      const sec = currentHash() || 'resumen';
+      if (sec === 'resumen') viewDashboard().catch(() => {});
+      else if (sec === 'pedidos' && !ordersState.q && ordersState.page === 1 && ROOT.activeElement !== $('#oq')) viewOrders().catch(() => {});
+    }
+  } catch {} finally { alarm.busy = false; }
+}
+function startAlarm() {
+  if (EMBED) return;
+  renderAlarm(); unlockSound(); checkNewOrders();
+  if (alarm.timer) return;
+  alarm.timer = setInterval(checkNewOrders, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { unlockSound(); checkNewOrders(); } });
+  for (const ev of ['pointerup', 'keydown']) document.addEventListener(ev, (e) => { if (!e.target.closest?.('#alarm')) unlockSound(); });
+  $('#alarm').onclick = async () => {
+    if (alarm.on && !soundReady()) { alarm.owed = true; await unlockSound(); return; }
+    alarm.on = !alarm.on;
+    try { localStorage.setItem('samadhi-alarma', alarm.on ? 'si' : 'no'); } catch {}
+    if (alarm.on) { alarm.owed = true; await unlockSound(); if (alarm.owed) ring(); } else { alarm.owed = false; alarm.ctx?.suspend(); }
+    renderAlarm();
+  };
+}
+
 // ── Arranque ─────────────────────────────────────────────
 async function boot() {
   try { ME = await api('/me'); } catch { return; }
@@ -1697,6 +1779,7 @@ async function boot() {
   $('#whoami').innerHTML = `<b>${esc(ME.name || ME.email)}</b><span>${esc(ME.roleLabel || '')}</span>`;
   if (EMBED) embedHash = 'resumen';
   route();
+  startAlarm();
 }
 window.__adminBoot = boot;
 if (!EMBED?.manualBoot) boot();

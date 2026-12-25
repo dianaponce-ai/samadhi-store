@@ -1,3 +1,4 @@
+import { announcePaid } from './new-orders.js';
 import { all, get, run, tx, getSetting, setSetting } from './db.js';
 import { HttpError, randomToken, isEmail, digits, fmtARS } from './util.js';
 import { invalidateCatalog } from './catalog.js';
@@ -28,6 +29,8 @@ export const SHIPPING_METHOD = {
   retiro: 'Retiro en el local',
 };
 
+/** Marca que el pedido quedó pagado: es lo que hace sonar la alarma del panel. Va dentro de la transacción. */
+const addPaidEvent = (orderId) => Number(run("INSERT INTO order_events(order_id, kind, message) VALUES(?, 'paid', 'Pago confirmado')", orderId).lastInsertRowid);
 export function addEvent(orderId, kind, message) {
   run('INSERT INTO order_events(order_id, kind, message) VALUES(?,?,?)', orderId, kind, message);
 }
@@ -245,7 +248,7 @@ export async function applyPayment(payment) {
     run(`UPDATE orders SET payment_status=?, payment_id=?, payment_method=?, updated_at=datetime('now') WHERE id=?`,
       status, String(payment.id), payment.payment_method_id || payment.payment_type_id || '', o.id);
     const label = mp.PAYMENT_STATUS_ES[status] || status;
-    const last = get('SELECT message FROM order_events WHERE order_id = ? ORDER BY id DESC LIMIT 1', o.id);
+    const last = get('SELECT message FROM order_events WHERE order_id = ? AND kind <> ? ORDER BY id DESC LIMIT 1', o.id, 'paid');
     const msg = `Mercado Pago: ${label} (pago ${payment.id})`;
     if (last?.message !== msg) addEvent(o.id, 'payment', msg);
 
@@ -258,7 +261,7 @@ export async function applyPayment(payment) {
       const warnings = o.stock_applied ? [] : applyStock(o.id, -1);
       if (warnings.length) addEvent(o.id, 'alert', 'Stock insuficiente: ' + warnings.join('; '));
       if (o.coupon_code) run('UPDATE coupons SET uses = uses + 1 WHERE UPPER(code) = UPPER(?)', o.coupon_code);
-      return { newlyPaid: true };
+      return { newlyPaid: true, paidEvent: addPaidEvent(o.id) };
     }
     if (status === 'rejected' && !wasRejected && o.status === 'pending_payment') return { rejected: true };
     if ((status === 'refunded' || status === 'charged_back') && !['refunded', 'cancelled'].includes(o.status)) {
@@ -267,6 +270,7 @@ export async function applyPayment(payment) {
     }
     return { newlyPaid: false };
   });
+  if (result.paidEvent) announcePaid(result.paidEvent);
   const fresh = get('SELECT * FROM orders WHERE id = ?', order.id);
   if (result.newlyPaid) {
     // Se esperan: en Vercel, un email que queda de fondo se puede cortar.
@@ -288,8 +292,10 @@ export async function setStatus(orderId, status, by = 'panel') {
   if (!ORDER_STATUS[status]) throw new HttpError(400, 'Estado desconocido.');
   const o = get('SELECT * FROM orders WHERE id = ?', orderId);
   if (!o) throw new HttpError(404, 'No encontramos ese pedido.');
+  let paidEvent = 0;
   tx(() => {
     if (status === 'paid' && o.status === 'pending_payment') {
+      paidEvent = addPaidEvent(o.id);
       run(`UPDATE orders SET paid_at=datetime('now'), payment_status='approved' WHERE id=?`, o.id);
       if (!o.stock_applied) { applyStock(o.id, -1); run('UPDATE orders SET stock_applied=1 WHERE id=?', o.id); }
     }
@@ -300,6 +306,7 @@ export async function setStatus(orderId, status, by = 'panel') {
     run(`UPDATE orders SET status=?, updated_at=datetime('now') ${status === 'shipped' ? ", shipped_at=datetime('now')" : ''}${status === 'ready_pickup' ? ", ready_at=datetime('now')" : ''} WHERE id=?`, status, o.id);
     addEvent(o.id, 'status', `Estado: ${ORDER_STATUS[status]} (${by})`);
   });
+  if (paidEvent) announcePaid(paidEvent);
   const fresh = get('SELECT * FROM orders WHERE id = ?', o.id);
   if (status !== o.status) {
     const sh = getSetting('shipping');
