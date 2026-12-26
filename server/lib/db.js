@@ -250,6 +250,7 @@ for (const [table, col, def] of [
   ['banners', 'video_url', "TEXT NOT NULL DEFAULT ''"],
   ['images', 'color', "TEXT NOT NULL DEFAULT ''"], // foto de un color puntual (vacío: foto general)
   ['orders', 'source', "TEXT NOT NULL DEFAULT ''"], // 'tiendanube': venta importada (no manda emails ni toca stock)
+  ['orders', 'visit', "TEXT NOT NULL DEFAULT ''"], // visita del embudo de compras que hizo el pedido
   ['orders', 'micorreo_at', 'TEXT'], // cuándo se cargó el envío en MiCorreo
 ]) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);

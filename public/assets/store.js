@@ -10,6 +10,9 @@ let GA_TRK = null;
 // Quien llega de un anuncio abre la prenda antes de que cargue la medición: esos eventos esperan en gaWait.
 let gaWait = [];
 const gaTrack = (event, params) => { if (!GA_TRK) { gaWait?.push([event, params]); return; } try { GA_TRK.track(event, params); } catch {} };
+// Embudo de compras (visita.js). Si no se cargó, la tienda sigue igual y no se mide.
+const visit = window.__SAMADHI_VISITA || { id: '', step: () => false, problem: () => false, solved() {}, whatsapp() {} };
+const cantPay = (motivo) => { if (visit.problem(motivo)) gaTrack('no_pudo_pagar', { motivo }); };
 const feedId = (v) => 'sam-' + v.id; // el mismo identificador que en /api/catalogo.xml
 const gaItem = (p, v, qty = 1) => ({ item_id: feedId(v || p.variants.find(avail) || p.variants[0]), item_name: p.name, item_variant: v ? [v.color, v.size, v.other].filter(Boolean).join(' / ') : undefined, price: v ? (v.promo ?? v.price) : (p.promo ?? p.price), quantity: qty });
 
@@ -403,6 +406,7 @@ function openProduct(slug, push = true) {
   const p = CAT.products.find((x) => x.slug === slug);
   if (!p) return;
   const first = p.variants.find(avail) || p.variants[0];
+  visit.step('prenda');
   gaTrack('view_item', { value: p.promo ?? p.price, items: [gaItem(p)] });
   cur = { p, color: first.color || '', size: p.sizes.length === 1 ? p.sizes[0] : '', other: p.others.length === 1 ? p.others[0] : (first.other || ''), qty: 1, img: 0 };
   if (p.sizes.length === 1 && !avail(variantFor(p, cur.color, cur.size, cur.other) || {})) cur.size = '';
@@ -545,6 +549,7 @@ function addToCart(variantId, qty) {
   const max = v.stock ?? 20;
   if (ex) ex.qty = Math.min(max, ex.qty + qty); else cart.push({ variant_id: variantId, qty: Math.min(max, qty) });
   saveCart(); updateCount(); toast('Sumado a tu bolsa');
+  visit.step('bolsa');
   if (v.product) gaTrack('add_to_cart', { value: (v.promo ?? v.price) * qty, items: [gaItem(v.product, v, qty)] });
 }
 function updateCount() { $('#bagCount').textContent = cartLines().reduce((a, l) => a + l.qty, 0); }
@@ -672,7 +677,9 @@ async function quote() {
   try {
     co.options = (await api('/api/shipping/quote', { cp, items: cartPayload(), coupon: co.coupon?.code })).options;
     if (!co.form.method || !co.options.some((o) => o.method === co.form.method && !o.error)) co.form.method = co.options.find((o) => !o.error)?.method || '';
-  } catch (e) { co.alert = e.message; }
+    if (co.form.method) visit.step('entrega');
+    if (co.options.some((o) => o.error)) cantPay('envio'); else visit.solved('envio', 'sin_stock', 'error');
+  } catch (e) { co.alert = e.message; cantPay(e.data?.motivo || (e.data ? 'envio' : 'error')); }
   co.quoting = false; renderDrawer();
   if (co.form.method === 'correo_sucursal') loadBranches();
 }
@@ -685,12 +692,13 @@ async function applyCoupon() {
   readForm();
   const code = (co.form.coupon || '').trim();
   if (!code) return;
-  try { co.coupon = await api('/api/coupons/check', { code, items: cartPayload() }); co.errors = { ...co.errors, coupon: '' }; if (co.form.cp) await quote(); }
-  catch (e) { co.coupon = null; co.errors = { ...co.errors, coupon: e.message }; }
+  try { co.coupon = await api('/api/coupons/check', { code, items: cartPayload() }); co.errors = { ...co.errors, coupon: '' }; visit.solved('cupon'); if (co.form.cp) await quote(); }
+  catch (e) { co.coupon = null; co.errors = { ...co.errors, coupon: e.message }; cantPay(e.data?.motivo || 'error'); }
   renderDrawer();
 }
 async function pay() {
   readForm();
+  if (visit.step('intento')) gaTrack('quiso_pagar', { value: subtotal(), items: cartLines().map((l) => gaItem(l.p, l.v, l.qty)) });
   const f = co.form;
   const errors = {};
   if ((f.name || '').trim().length < 3) errors.name = 'Escribí tu nombre y apellido.';
@@ -701,15 +709,16 @@ async function pay() {
   if (f.method === 'correo_domicilio') { if (!f.calle) errors.calle = 'Falta la calle.'; if (!f.numero) errors.numero = 'Falta la altura.'; if (!f.localidad) errors.localidad = 'Falta la localidad.'; }
   if (f.method === 'correo_sucursal' && !f.branch) errors.branch = 'Elegí la sucursal.';
   co.errors = errors; co.alert = '';
-  if (Object.keys(errors).length) { renderDrawer(); $('#drawer [aria-invalid="true"]')?.focus(); return; }
+  if (Object.keys(errors).length) { cantPay('datos'); renderDrawer(); $('#drawer [aria-invalid="true"]')?.focus(); return; }
   co.busy = true; renderDrawer();
   const [piso, ...dep] = (f.piso || '').split('/').map((s) => s.trim());
   try {
     const r = await api('/api/checkout', {
-      items: cartPayload(), coupon: co.coupon?.code || '', note: f.note, payment: f.payment || 'mercadopago', promos: askPromos() ? f.promos : undefined,
+      items: cartPayload(), coupon: co.coupon?.code || '', note: f.note, payment: f.payment || 'mercadopago', promos: askPromos() ? f.promos : undefined, visita: visit.id,
       customer: { name: f.name, email: f.email, phone: f.phone, dni: f.dni },
       shipping: { method: f.method, cp: f.cp, calle: f.calle, numero: f.numero, piso, depto: dep.join(' '), localidad: f.localidad, provincia: f.provincia, referencia: f.referencia, branch: f.branch },
     });
+    visit.step('pedido'); visit.solved();
     try { localStorage.setItem('samadhi-last-order', r.token); } catch {}
     cart = []; saveCart(); updateCount();
     try { localStorage.removeItem('samadhi-cupon'); } catch {}
@@ -719,6 +728,7 @@ async function pay() {
     co.busy = false;
     co.errors = e.data?.errors || {};
     co.alert = e.message;
+    cantPay(e.data?.motivo || (e.data?.errors ? 'datos' : 'error'));
     renderDrawer();
   }
 }
@@ -758,7 +768,7 @@ function bindDrawer() {
     const iq = t.closest('[data-iq]');
     if (iq && !iq.disabled) { const [ix, d] = iq.dataset.iq.split('|').map(Number); const l = cartLines()[ix]; const c = cart.find((x) => x.variant_id === l.variant_id); c.qty = Math.min(l.max, Math.max(1, c.qty + d)); saveCart(); updateCount(); renderDrawer(); return; }
     const rm = t.closest('[data-rm]'); if (rm) { const l = cartLines()[Number(rm.dataset.rm)]; cart = cart.filter((x) => x.variant_id !== l.variant_id); saveCart(); updateCount(); renderDrawer(); return; }
-    if (t.closest('#toCheckout')) { gaTrack('begin_checkout', { value: subtotal(), items: cartLines().map((l) => gaItem(l.p, l.v, l.qty)) }); co.step = 'co'; co.alert = ''; prefillCheckout(); renderDrawer(); $('#f-name')?.focus(); if (co.form.coupon && !co.coupon) applyCoupon(); else if (co.form.cp) quote(); return; }
+    if (t.closest('#toCheckout')) { visit.step('compra'); gaTrack('begin_checkout', { value: subtotal(), items: cartLines().map((l) => gaItem(l.p, l.v, l.qty)) }); co.step = 'co'; co.alert = ''; prefillCheckout(); renderDrawer(); $('#f-name')?.focus(); if (co.form.coupon && !co.coupon) applyCoupon(); else if (co.form.cp) quote(); return; }
     if (t.closest('#backBag')) { readForm(); co.step = 'bag'; renderDrawer(); return; }
     if (t.closest('#quoteBtn')) { quote(); return; }
     if (t.closest('#couponBtn')) { applyCoupon(); return; }
@@ -769,7 +779,7 @@ function bindDrawer() {
     if (t.closest('[data-close]')) closeAll();
   });
   $('#drawer').addEventListener('change', (e) => {
-    if (e.target.name === 'method') { readForm(); co.errors.method = ''; renderDrawer(); if (co.form.method === 'correo_sucursal' && !co.branches.length) loadBranches(); }
+    if (e.target.name === 'method') { readForm(); co.errors.method = ''; visit.step('entrega'); renderDrawer(); if (co.form.method === 'correo_sucursal' && !co.branches.length) loadBranches(); }
     if (e.target.name === 'branch') co.form.branch = e.target.value;
     if (e.target.name === 'payment') { readForm(); renderDrawer(); }
   });
@@ -1048,6 +1058,7 @@ function routePath() {
 
 function bindGlobal() {
   document.addEventListener('click', (e) => {
+    if (e.target.closest('a[href*="wa.me/"]')) visit.whatsapp();
     // Enlaces a secciones de la home (Nosotras, Preguntas frecuentes): si está abierta una ficha, primero vuelve a la home.
     const anchor = e.target.closest('a[href^="#"]');
     if (anchor && anchor.getAttribute('href').length > 1 && !anchor.getAttribute('href').startsWith('#p/')) {
@@ -1132,6 +1143,8 @@ async function start() {
     $('#grid').innerHTML = `<div class="empty"><div class="it">No pudimos cargar la tienda.</div><p class="note">${esc(e.message)} Recargá la página en un momento.</p></div>`;
     return;
   }
+  // Quien entra a ver su pedido, su cuenta o a cambiar la clave no es una visita de compra.
+  if (!/[?&](reset|confirmar|cuenta)=/.test(location.search) && !/^#(seguimiento|arrepentimiento)/.test(location.hash)) visit.step('tienda');
   renderStatic(); renderHero(); renderCats(); renderGrid(); updateCount();
   sessionReady = loadSession();
   // La vista previa avisa cuando cambia la sesión desde el panel o pide abrir una prenda.
@@ -1149,7 +1162,7 @@ async function recoverCart(token) {
   try {
     const r = await api('/api/cart/' + encodeURIComponent(token));
     const valid = r.items.filter((i) => variantById.has(i.variant_id));
-    if (valid.length) { cart = valid; saveCart(); updateCount(); co.step = 'bag'; openCart(); toast('Recuperamos tu bolsa'); }
+    if (valid.length) { cart = valid; visit.step('bolsa'); saveCart(); updateCount(); co.step = 'bag'; openCart(); toast('Recuperamos tu bolsa'); }
     else toast('Esas prendas ya no están disponibles');
   } catch { toast('No encontramos esa bolsa'); }
 }

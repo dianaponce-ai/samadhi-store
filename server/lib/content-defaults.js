@@ -122,7 +122,7 @@ También podemos entregarlos si nos lo exige una autoridad con facultades para h
 Algunos de estos proveedores guardan los datos en otros países, entre ellos Estados Unidos. Al usar la tienda, aceptás que tus datos se procesen ahí para los fines que te contamos en esta política.
 
 ### Cookies y datos en tu navegador
-Usamos una cookie para mantener tu sesión iniciada, que dura hasta 30 días. Además, tu navegador guarda tu bolsa, tus favoritos, tu cupón, el acceso a tu último pedido y, si lo pediste antes de tener cuenta, tu foto del probador. Hoy no usamos cookies de publicidad ni de medición. Podés borrar todo esto desde la configuración de tu navegador.
+Usamos una cookie para mantener tu sesión iniciada, que dura hasta 30 días. Además, tu navegador guarda tu bolsa, tus favoritos, tu cupón, el acceso a tu último pedido y, si lo pediste antes de tener cuenta, tu foto del probador. Hoy no usamos cookies de publicidad ni de medición. También guarda por un día un código al azar para contar hasta qué paso de la compra llega cada visita y, por 30 días, desde qué anuncio llegaste. Ese código no incluye tus datos; si hacés un pedido, queda anotado en él para saber si el pago se completó. Podés borrar todo esto desde la configuración de tu navegador.
 
 ### Cuánto tiempo los guardamos
 Guardamos los datos de tu cuenta mientras la tengas, y los de tus compras durante el tiempo que exigen las normas fiscales, contables y de defensa del consumidor. Cuando ya no hacen falta, los borramos.

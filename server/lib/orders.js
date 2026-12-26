@@ -10,6 +10,7 @@ import { notifyOrder, notifyStaff, orderCtx, savePromoChoice } from './mail.js';
 import { markCartsConverted } from './carts.js';
 import { receiptsOf } from './receipts.js';
 import { mpKeys } from './mp-keys.js';
+import { isVisitId } from './funnel.js';
 
 export const ORDER_STATUS = {
   pending_payment: 'Esperando pago',
@@ -64,7 +65,7 @@ export function priceCart(rawItems) {
       free_shipping: !!v.free_shipping, weight_kg: v.weight_kg, height_cm: v.height_cm, width_cm: v.width_cm, depth_cm: v.depth_cm,
     });
   }
-  if (problems.length) throw new HttpError(409, problems.join(' '), { problems });
+  if (problems.length) throw new HttpError(409, problems.join(' '), { problems, motivo: 'sin_stock' });
   const subtotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
   return { items, subtotal };
 }
@@ -73,11 +74,11 @@ export function findCoupon(code, subtotal) {
   if (!code) return null;
   const c = get('SELECT * FROM coupons WHERE UPPER(code) = UPPER(?) AND active = 1', String(code).trim());
   const now = new Date().toISOString().slice(0, 10);
-  if (!c) throw new HttpError(404, 'Ese cupón no existe o ya no está activo.');
-  if (c.starts_at && now < c.starts_at) throw new HttpError(400, 'Ese cupón todavía no está vigente.');
-  if (c.ends_at && now > c.ends_at) throw new HttpError(400, 'Ese cupón ya venció.');
-  if (c.max_uses !== null && c.uses >= c.max_uses) throw new HttpError(400, 'Ese cupón ya alcanzó su límite de usos.');
-  if (subtotal < c.min_subtotal) throw new HttpError(400, `Ese cupón es para compras desde ${fmtARS(c.min_subtotal)}.`);
+  if (!c) throw new HttpError(404, 'Ese cupón no existe o ya no está activo.', { motivo: 'cupon' });
+  if (c.starts_at && now < c.starts_at) throw new HttpError(400, 'Ese cupón todavía no está vigente.', { motivo: 'cupon' });
+  if (c.ends_at && now > c.ends_at) throw new HttpError(400, 'Ese cupón ya venció.', { motivo: 'cupon' });
+  if (c.max_uses !== null && c.uses >= c.max_uses) throw new HttpError(400, 'Ese cupón ya alcanzó su límite de usos.', { motivo: 'cupon' });
+  if (subtotal < c.min_subtotal) throw new HttpError(400, `Ese cupón es para compras desde ${fmtARS(c.min_subtotal)}.`, { motivo: 'cupon' });
   return c;
 }
 
@@ -150,7 +151,7 @@ export async function createOrder(body, loggedCustomerId = null) {
   const couponDiscount = discountFor(coupon, subtotal);
   const pay = getSetting('payments');
   const payWith = body.payment === 'transferencia' && pay.transferEnabled ? 'transferencia' : 'mercadopago';
-  if (payWith === 'mercadopago' && !mpKeys.available) throw new HttpError(503, 'El pago con Mercado Pago todavía no está disponible. Elegí transferencia o escribinos por WhatsApp.');
+  if (payWith === 'mercadopago' && !mpKeys.available) throw new HttpError(503, 'El pago con Mercado Pago todavía no está disponible. Elegí transferencia o escribinos por WhatsApp.', { motivo: 'sin_cobro' });
   const transferDiscount = payWith === 'transferencia' ? Math.round(((subtotal - couponDiscount) * (pay.transferDiscount || 0)) / 100) : 0;
   const discount = couponDiscount + transferDiscount;
 
@@ -158,7 +159,7 @@ export async function createOrder(body, loggedCustomerId = null) {
   if (method !== 'retiro') {
     const { options } = await shippingOptions({ cp: addr.cp, items, subtotal, coupon });
     const opt = options.find((o) => o.method === method);
-    if (!opt || opt.error) throw new HttpError(502, opt?.error || 'No pudimos cotizar el envío. Probá de nuevo en un momento.');
+    if (!opt || opt.error) throw new HttpError(502, opt?.error || 'No pudimos cotizar el envío. Probá de nuevo en un momento.', { motivo: 'envio' });
     shippingCost = opt.cost;
   } else if (!getSetting('shipping').pickupEnabled) {
     throw new HttpError(400, 'El retiro en el local no está disponible.');
@@ -174,9 +175,9 @@ export async function createOrder(body, loggedCustomerId = null) {
     const number = nextOrderNumber();
     const token = randomToken(18);
     const id = Number(run(`INSERT INTO orders(number, token, customer_id, email, name, phone, dni, subtotal, discount, shipping_cost, total,
-        coupon_code, shipping_method, shipping_address, shipping_branch, customer_note, payment_method, by_account) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        coupon_code, shipping_method, shipping_address, shipping_branch, customer_note, payment_method, by_account, visit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       number, token, customer.id, email, name, phone, dni, subtotal, discount, shippingCost, total,
-      coupon?.code || '', method, JSON.stringify(addr), String(ship.branch || ''), String(body.note || '').slice(0, 500), payWith === 'transferencia' ? 'transferencia' : '', loggedCustomerId || null).lastInsertRowid);
+      coupon?.code || '', method, JSON.stringify(addr), String(ship.branch || ''), String(body.note || '').slice(0, 500), payWith === 'transferencia' ? 'transferencia' : '', loggedCustomerId || null, isVisitId(body.visita) ? body.visita : '').lastInsertRowid);
     for (const i of items) {
       run('INSERT INTO order_items(order_id, product_id, variant_id, name, variant_label, sku, image, unit_price, qty) VALUES(?,?,?,?,?,?,?,?,?)',
         id, i.product_id, i.variant_id, i.name, i.variant_label, i.sku, i.image, i.unit_price, i.qty);
@@ -192,7 +193,8 @@ export async function createOrder(body, loggedCustomerId = null) {
     notifyStaff('staff_transfer_pending', orderCtx(order), order.id);
     return { number: order.number, token: order.token, payUrl: `/pedido.html?t=${encodeURIComponent(order.token)}`, transfer: true };
   }
-  const pref = await mp.createPreference(order, items, pay);
+  let pref;
+  try { pref = await mp.createPreference(order, items, pay); } catch (err) { err.motivo = 'sin_cobro'; throw err; } // para el embudo de compras
   run('UPDATE orders SET mp_preference_id = ? WHERE id = ?', pref.id, order.id);
   notifyOrder('order_received', order);
   return { number: order.number, token: order.token, payUrl: pref.init_point, mock: !!pref.mock };

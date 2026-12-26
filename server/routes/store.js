@@ -15,6 +15,7 @@ import { saveReceipt, RECEIPT_LIMIT, RECEIPT_EXT } from '../lib/receipts.js';
 import * as content from '../lib/content.js';
 import * as tryon from '../integrations/fashn.js';
 import { productFeed } from '../lib/storefront.js';
+import { saveVisit } from '../lib/funnel.js';
 import { notifyOrder, notifyStaff, orderCtx } from '../lib/mail.js';
 
 export const store = Router();
@@ -116,6 +117,17 @@ store.post('/cart', (req, res) => {
   const c = customerFrom(req);
   const token = saveCart({ email: c?.email || req.body?.email, name: c?.name || req.body?.name || '', customerId: c?.id || null, items: req.body?.items });
   res.json({ saved: !!token });
+});
+
+// Embudo de compras: el paso al que llegó una visita. El límite es alto porque en el celular muchas personas comparten la misma IP.
+let visitHits = new Map(), visitHitsAt = 0;
+store.post('/visita', (req, res) => {
+  if (Date.now() - visitHitsAt > 15 * 60e3) { visitHits = new Map(); visitHitsAt = Date.now(); }
+  const n = (visitHits.get(req.ip) || 0) + 1;
+  visitHits.set(req.ip, n);
+  if (n > 600) return res.status(429).json({ error: 'Demasiados pedidos. Probá en un rato.' });
+  saveVisit(req.body);
+  res.json({ ok: true });
 });
 store.get('/cart/:token', (req, res) => {
   const c = cartByToken(req.params.token);

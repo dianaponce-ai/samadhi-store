@@ -41,15 +41,19 @@ export async function loadTrackingFromApi() {
 
 // Los mismos eventos con los nombres de Meta. Los content_ids son los del catálogo (/api/catalogo.xml).
 const META = { view_item: 'ViewContent', add_to_cart: 'AddToCart', begin_checkout: 'InitiateCheckout', purchase: 'Purchase' };
+// Propios de la tienda: tocó el botón de pagar, y no pudo (con el motivo).
+const META_OWN = { quiso_pagar: 'QuisoPagar', no_pudo_pagar: 'NoPudoPagar' };
 function trackMeta(event, p) {
-  if (!cfg.metaPixelId || !W.fbq || !META[event]) return;
+  if (!cfg.metaPixelId || !W.fbq) return;
+  if (event === 'no_pudo_pagar') { W.fbq('trackCustom', META_OWN[event], { motivo: p.motivo }); return; }
+  if (!META[event] && !META_OWN[event]) return;
   const items = (p.items || []).filter((i) => i.item_id);
   const data = { currency: p.currency, value: p.value, content_type: 'product', content_ids: items.map((i) => i.item_id), contents: items.map((i) => ({ id: i.item_id, quantity: i.quantity || 1, item_price: i.price })) };
   if (items.length === 1) data.content_name = items[0].item_name;
-  if (p.transaction_id) W.fbq('track', META[event], data, { eventID: 'pedido-' + p.transaction_id }); else W.fbq('track', META[event], data);
+  if (p.transaction_id) W.fbq('track', META[event], data, { eventID: 'pedido-' + p.transaction_id }); else W.fbq(META[event] ? 'track' : 'trackCustom', META[event] || META_OWN[event], data);
 }
 
-/** Evento de comercio electrónico con el formato de GA4 (view_item, add_to_cart, begin_checkout, purchase). */
+/** Evento de comercio electrónico con el formato de GA4 (view_item, add_to_cart, begin_checkout, purchase), más quiso_pagar y no_pudo_pagar. */
 export function track(event, params = {}) {
   if (!cfg || cfg.ecommerce === false) return;
   const ecommerce = { currency: 'ARS', ...params };

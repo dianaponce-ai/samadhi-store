@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { emailSettings, notifyOrder, sendTemplate } from './mail.js';
 import { cartItems } from './carts.js';
 import { sendCampaigns } from './promos.js';
+import { pruneVisits } from './funnel.js';
 import { expireStaleOrders, transferInfo } from './orders.js';
 
 const ago = (h) => `-${Math.max(0, Number(h) || 0) * 60} minutes`;
@@ -55,6 +56,8 @@ export async function runJobs() {
     await notifyOrder('pickup_reminder', o, { pickup: { address: sh.pickupAddress, hours: sh.pickupHours } });
     done.pickup++;
   }
+
+  pruneVisits(); // embudo de compras: las visitas de hace más de 400 días
 
   // Promociones: después de los avisos de pedidos, hasta el límite diario.
   done.promos = await sendCampaigns();

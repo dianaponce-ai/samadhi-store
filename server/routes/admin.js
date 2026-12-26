@@ -20,6 +20,7 @@ import { importTiendanube, seedBannersIfEmpty } from '../lib/importer.js';
 import * as lince from '../integrations/dragonfish.js';
 import { computeStats, resolveRange } from '../lib/stats-core.js';
 import { customerTable, customerInsights, productInsights, timeInsights, salesIdeas, SEGMENTS } from '../lib/insights.js';
+import { funnelReport } from '../lib/funnel.js';
 import { receiptsOf, readReceipt, RECEIPT_EXT } from '../lib/receipts.js';
 import * as content from '../lib/content.js';
 import * as tryon from '../integrations/fashn.js';
@@ -674,6 +675,8 @@ admin.get('/stats', (req, res) => {
   const carts = all('SELECT created_at, updated_at, status, reminders, subtotal FROM carts');
   res.json(computeStats({ orders, carts, from: r.from, to: r.to }));
 });
+
+admin.get('/embudo', onlyAdmin, (req, res) => res.json(funnelReport(req.query)));
 
 // ── Contenido: preguntas frecuentes, textos legales, reseñas y arrepentimientos ──
 admin.get('/content', onlyAdmin, (req, res) => res.json({ ...content.contentSettings(), google: { connected: !!(config.google.placesKey && config.google.placeId) } }));

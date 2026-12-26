@@ -73,10 +73,10 @@ const NAV = [
   { key: 'crm', label: 'CRM', items: [['clientes', 'Clientes'], ['correos', 'Emails'], ...(EMBED ? [] : [['promociones', 'Promociones']])] },
   { key: 'ecommerce', label: 'E-commerce', items: [['pedidos', 'Pedidos'], ['productos', 'Productos'], ['stock', 'Stock y precios'], ['categorias', 'Categorías'], ['carritos', 'Carritos abandonados'], ['cupones', 'Cupones'], ['arrepentimientos', 'Arrepentimientos'], ['probador', 'Probador']] },
   { key: 'config', label: 'Configuración', items: [['tienda', 'Datos de la tienda'], ['envios', 'Envíos'], ['pagos', 'Pagos'], ['contenido', 'Contenido'], ['banners', 'Banners'], ['emails', 'Plantillas de email'], ['medicion', 'Analytics y Tag Manager'], ['lince', 'Lince'], ['importar', 'Importar'], ['usuarios', 'Usuarios']] },
-  { key: 'stats', label: 'Estadísticas', items: [['ideas', 'Ideas para vender más'], ['estadisticas', 'Ventas'], ['analisis-productos', 'Análisis de prendas'], ['analisis-clientas', 'Análisis de clientas']] },
+  { key: 'stats', label: 'Estadísticas', items: [...(EMBED ? [] : [['embudo', 'Embudo de compras']]), ['ideas', 'Ideas para vender más'], ['estadisticas', 'Ventas'], ['analisis-productos', 'Análisis de prendas'], ['analisis-clientas', 'Análisis de clientas']] },
 ];
 // Secciones que solo ve el rol Administrador. El gerente maneja pedidos, catálogo, clientes, cupones y banners.
-const ADMIN_ONLY = new Set(['tienda', 'envios', 'pagos', 'contenido', 'emails', 'promociones', 'medicion', 'importar', 'usuarios']);
+const ADMIN_ONLY = new Set(['tienda', 'envios', 'pagos', 'contenido', 'emails', 'promociones', 'medicion', 'importar', 'usuarios', 'embudo']);
 let toShip = 0;
 const navClosed = (() => { try { return new Set(JSON.parse(localStorage.getItem('samadhi-nav-closed') || '[]')); } catch { return new Set(); } })();
 function renderNav(active) {
@@ -116,7 +116,7 @@ function route() {
     resumen: viewDashboard, pedidos: viewOrders, pedido: () => viewOrder(id), productos: viewProducts, producto: () => viewProduct(id),
     stock: viewStock, categorias: viewCategories, clientes: () => viewCustomers(id), cliente: () => viewCustomer(id), cupones: viewCoupons,
     banners: viewBanners, importar: viewImport, tienda: () => viewSettings('tienda'), envios: () => viewSettings('envios'), pagos: () => viewSettings('pagos'),
-    usuarios: viewUsers, emails: viewEmails, correos: viewCrmEmails, promociones: () => viewPromos(id), medicion: viewTracking, carritos: viewCarts, lince: viewLince, estadisticas: viewStats,
+    usuarios: viewUsers, emails: viewEmails, correos: viewCrmEmails, promociones: () => viewPromos(id), medicion: viewTracking, carritos: viewCarts, lince: viewLince, estadisticas: viewStats, embudo: viewFunnel,
     'analisis-productos': viewProductInsights, 'analisis-clientas': viewCustomerInsights, ideas: viewIdeas,
     contenido: viewContent, probador: viewTryon, arrepentimientos: viewWithdrawals,
   }[sec] || viewDashboard;
@@ -1287,6 +1287,33 @@ async function viewTracking() {
     try { await api('/tracking', { method: 'PUT', body: { ga4Id: f.ga4Id.value, gtmId: f.gtmId.value, metaPixelId: f.metaPixelId.value, ecommerce: f.ecommerce.checked } }); toast('Medición guardada'); viewTracking(); }
     catch (err) { $('#trkErr').textContent = err.message; }
   };
+}
+
+// ── Estadísticas · Embudo de compras ─────────────────────
+const fnl = { days: 30, canal: '' };
+async function viewFunnel() {
+  const r = await api(`/embudo?days=${fnl.days}${fnl.canal ? `&canal=${fnl.canal}` : ''}`);
+  const pct = (n) => (r.total ? `${Math.round((n / r.total) * 100)}%` : '—');
+  const seg = (k, label, opts) => `<div class="seg" role="group" aria-label="${label}">${opts.map(([v, l]) => `<button type="button" data-fnl="${k}:${v}" aria-pressed="${String(fnl[k]) === String(v)}">${l}</button>`).join('')}</div>`;
+  const kpi = (l, v, sub, cls = '') => `<div class="card kpi ${cls}"><div class="l">${l}</div><div class="v">${num(v)}</div><div class="l">${sub}</div></div>`;
+  const U = r.unpaid;
+  $('#view').innerHTML = `<div class="page-head"><div><h1>Embudo de compras</h1><div class="sub">Hasta dónde llegó cada persona que entró a la tienda, y por qué no pudo pagar.</div></div></div>
+    <div class="card stats-filter">${seg('days', 'Período', [[7, '7 días'], [30, '30 días'], [90, '90 días']])}${seg('canal', 'Canal', [['', 'Todos'], ['Meta', 'Meta'], ['Google', 'Google'], ['Otro', 'Otros']])}</div>
+    <div class="grid g4" style="margin:14px 0">
+      ${kpi('Quisieron pagar y no pudieron', r.wanted, `tocaron el botón de pagar${r.waiting ? ` · otras ${num(r.waiting)} tienen el pago pendiente` : ''}`, 'accent')}
+      ${kpi('Tuvieron un problema', r.blocked, 'en cualquier paso, ver los motivos abajo')}
+      ${kpi('Pedidos sin pagar', U.total, `${fmt(U.amount)} en total`)}
+      ${kpi('Escribieron por WhatsApp', r.whatsapp, 'sin compra pagada en la web')}
+    </div>
+    ${r.total ? `<div class="card" style="margin-bottom:14px"><h2>Paso a paso</h2><div class="tablewrap" style="border:0"><table class="fnl"><thead><tr><th>Paso</th><th class="r">Personas</th><th></th><th class="r">Se quedaron acá</th></tr></thead><tbody>
+      ${r.steps.map((s) => `<tr><td>${esc(s.label)}</td><td class="r n"><b>${num(s.n)}</b></td><td class="fnl-bar"><span><i style="width:${(s.n / r.total) * 100}%"></i></span><small>${pct(s.n)}</small></td><td class="r">${s.stayed ? `<b class="n">${num(s.stayed)}</b><div class="small muted">${esc(s.left)}</div>` : s.waiting ? '' : '<span class="muted">—</span>'}${s.waiting ? `<div class="small muted">${num(s.waiting)} con el pago pendiente</div>` : ''}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card" style="margin-bottom:14px"><h2>Por qué no pudieron</h2>${r.reasons.length ? `<table><tbody>${r.reasons.map((x) => `<tr><td>${esc(x.label)}</td><td class="r n"><b>${num(x.n)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nadie tuvo problemas en este período.</p>'}</div>
+    <div class="card" style="margin-bottom:14px"><h2>Por campaña</h2><div class="tablewrap" style="border:0"><table><thead><tr><th>Campaña</th><th class="r">Entraron</th><th class="r">Sumaron a la bolsa</th><th class="r">Iniciaron la compra</th><th class="r">Quisieron pagar</th><th class="r">Con problemas</th><th class="r">Pagaron</th></tr></thead><tbody>
+      ${r.campaigns.map((c) => `<tr><td>${esc(c.name || 'Sin nombre de campaña')}<div class="small muted">${c.canal === 'Otro' ? 'Otros' : esc(c.canal)}</div></td><td class="r n">${num(c.visits)}</td><td class="r n">${num(c.bag)}</td><td class="r n">${num(c.checkout)}</td><td class="r n">${num(c.tried)}</td><td class="r n">${num(c.blocked)}</td><td class="r n"><b>${num(c.paid)}</b></td></tr>`).join('')}</tbody></table></div></div>` : '<div class="card" style="margin-bottom:14px"><p class="muted">Todavía no hay visitas medidas en este período. Los pasos se cuentan desde que se publicó esta sección.</p></div>'}
+    <div class="card"><h2>Hicieron el pedido y no lo pagaron</h2>${U.list.length ? `<div class="tablewrap" style="border:0"><table><thead><tr><th>Pedido</th><th>Clienta</th><th>Qué pasó</th><th class="r">Total</th></tr></thead><tbody>${U.list.map((o) => `<tr class="click" data-href="pedido/${o.id}"><td><a class="linkish" href="#pedido/${o.id}">${esc(o.number)}</a><div class="small muted">${date(o.created_at)}</div></td><td>${esc(o.name)}<div class="small muted">${esc(o.phone)}</div></td><td>${esc(o.why)}<div class="small muted">${STATUS[o.status]}</div></td><td class="r n">${fmt(o.total)}</td></tr>`).join('')}</tbody></table></div>${U.total > U.list.length ? `<p class="small muted" style="margin-top:8px">Se muestran los últimos ${U.list.length} de ${num(U.total)}.</p>` : ''}` : '<p class="muted">No hay pedidos sin pagar en este período.</p>'}</div>
+    <p class="small muted" style="margin-top:10px">Cada persona se cuenta una vez por día y por navegador, sin guardar sus datos. En los pedidos sin pagar va uno por clienta, y no aparece quien después compró ni quien ya mandó el comprobante. El nombre de la campaña sale del utm_campaign del anuncio.</p>`;
+  $$('[data-fnl]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.fnl.split(':'); fnl[k] = k === 'days' ? Number(v) : v; viewFunnel().catch((e) => toast(e.message, true)); }));
+  $$('tr[data-href]').forEach((tr) => (tr.onclick = () => navTo(tr.dataset.href)));
 }
 
 // ── Estadísticas · Ideas para vender más ─────────────────
