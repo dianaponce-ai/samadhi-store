@@ -836,6 +836,9 @@ function renderAccount() {
   const h = (t) => `<div class="dhead"><h3>${t}</h3><button class="close" data-close aria-label="Cerrar"><svg viewBox="0 0 16 16"><path d="M2 2l12 12M14 2L2 14"/></svg></button></div>`;
   const E = acct.errors;
   const fl = (id, label, attrs = '', val = '') => `<div class="fl"><label for="a-${id}">${label}</label><input id="a-${id}" name="${id}" value="${esc(val)}" ${E[id] ? 'aria-invalid="true"' : ''} ${attrs}>${E[id] ? `<span class="err">${esc(E[id])}</span>` : ''}</div>`;
+  // Contraseña con el ojito para mostrarla u ocultarla.
+  const flPass = (attrs) => fl('password', 'Contraseña', `type="password" autocapitalize="none" spellcheck="false" ${attrs}`)
+    .replace(/<input[^>]*>/, (i) => `<div class="pw">${i}<button class="pw-eye" type="button" data-eye aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="a-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="off" d="M4 4l16 16"/></svg></button></div>`);
   const alert = acct.error ? `<div class="alert" role="alert">${esc(acct.error)}</div>` : '';
   if (['forgot', 'activate', 'reset'].includes(acct.view)) {
     const forgot = acct.view !== 'reset', act = acct.view === 'activate';
@@ -856,7 +859,7 @@ function renderAccount() {
       ${alert}
       ${reg ? fl('name', 'Nombre y apellido', 'autocomplete="name"') : ''}
       ${fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"', acct.email)}
-      ${fl('password', 'Contraseña', `type="password" autocomplete="${reg ? 'new-password' : 'current-password'}"`)}
+      ${flPass(`autocomplete="${reg ? 'new-password' : 'current-password'}"`)}
       ${reg ? `<p class="note">Al menos 10 caracteres.</p>${promosCheck(acct.promos)}<p class="note">Cómo cuidamos tus datos: ${privacyLink}</p>` : ''}
       <button class="btn solid wide" type="submit" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Un momento…' : reg ? 'Crear mi cuenta' : 'Ingresar'}</button>
       ${reg ? '' : '<button class="btn wide" type="button" data-av="activate">Ya compré, activar mi cuenta</button>'}
@@ -926,6 +929,14 @@ function bindAccount() {
   $('#acct').addEventListener('click', async (e) => {
     const t = e.target;
     const av = t.closest('[data-av]'); if (av) { acct.email = $('#a-email')?.value || acct.email; acct.view = av.dataset.av; acct.error = ''; acct.errors = {}; acct.sent = ''; renderAccount(); return; }
+    const eye = t.closest('[data-eye]');
+    if (eye) {
+      const inp = $('#a-password'), on = inp.type === 'password';
+      inp.type = on ? 'text' : 'password';
+      eye.setAttribute('aria-pressed', on);
+      eye.setAttribute('aria-label', on ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      return;
+    }
     const d = t.closest('[data-demo]');
     if (d) { const u = DEMO_USERS[Number(d.dataset.demo)]; $('#a-email').value = u.email; $('#a-password').value = u.password; $('#a-password').focus(); return; }
     const tab = t.closest('[data-tab]'); if (tab) { acct.tab = tab.dataset.tab; acct.error = ''; acct.errors = {}; acct.passError = ''; acct.passOpen = false; renderAccount(); if (acct.tab === 'foto') showAccountPhoto(); return; }

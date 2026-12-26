@@ -43,12 +43,21 @@ async function showLogin() {
   try { const r = await fetch('/api/admin/setup-needed').then((r) => r.json()); $('#lHint').hidden = !r.needed; } catch {}
   $('#lEmail').focus();
 }
+// Ojito: muestra u oculta la contraseña.
+function showPass(on) {
+  const b = $('#loginForm [data-eye]');
+  $('#lPass').type = on ? 'text' : 'password';
+  b.setAttribute('aria-pressed', on);
+  b.setAttribute('aria-label', on ? 'Ocultar contraseña' : 'Mostrar contraseña');
+}
+$('#loginForm [data-eye]').addEventListener('click', () => showPass($('#lPass').type === 'password'));
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#lErr').textContent = '';
   try {
     await api('/login', { method: 'POST', body: { email: $('#lEmail').value, password: $('#lPass').value } });
     $('#lPass').value = '';
+    showPass(false);
     boot();
   } catch (err) { $('#lErr').textContent = err.message; }
 });

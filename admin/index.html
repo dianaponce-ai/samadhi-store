@@ -17,7 +17,7 @@
   <form id="loginForm" class="login-box" novalidate>
     <div class="brand"><span class="w">SAMADHI</span><span class="s">PANEL</span></div>
     <label class="fl"><span>Email</span><input id="lEmail" type="email" autocomplete="username" required></label>
-    <label class="fl"><span>Contraseña</span><input id="lPass" type="password" autocomplete="current-password" required></label>
+    <div class="fl"><label for="lPass">Contraseña</label><div class="pw"><input id="lPass" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required><button class="pw-eye" type="button" data-eye aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="lPass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="off" d="M4 4l16 16"/></svg></button></div></div>
     <p class="err" id="lErr" role="alert"></p>
     <button class="btn primary" type="submit">Entrar</button>
     <p class="hint" id="lHint" hidden>Todavía no hay usuarios. Creá el primero con <code>npm run create-admin</code> o completando ADMIN_EMAIL y ADMIN_PASSWORD en el archivo .env.</p>
