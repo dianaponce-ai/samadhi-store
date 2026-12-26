@@ -337,3 +337,10 @@ td.r, th.r { text-align: right; }
 /* Clave nueva para otra persona */
 .confirm.pw { background: var(--bg); color: inherit; text-align: left; max-width: 360px; white-space: normal; }
 .confirm.pw .err:empty { display: none; }
+
+/* Embudo de compras */
+.fnl-bar { width: 32%; min-width: 120px; }
+.fnl-bar span { display: inline-block; vertical-align: middle; width: calc(100% - 44px); height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.fnl-bar i { display: block; height: 100%; background: var(--oliva); border-radius: 4px; }
+.fnl-bar small { display: inline-block; width: 40px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .fnl-bar, .fnl th:nth-child(3) { display: none; } .fnl th { white-space: normal; } }

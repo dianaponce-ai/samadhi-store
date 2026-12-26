@@ -140,6 +140,8 @@ Los dos emails de carrito traen el botón **Volver a mi bolsa** y el enlace visi
 
 **Franja y descuento con fechas** (Panel → Promociones): una franja arriba de la tienda y, si se quiere, un % en todas las prendas. Empieza y termina sola en hora argentina, sin modificar los precios guardados (`server/lib/sale.js`).
 
+**Embudo de compras** (Panel → Estadísticas → Embudo de compras, sólo administración; `server/lib/funnel.js` y `public/assets/visita.js`): cuántas personas llegaron a cada paso (entraron, miraron una prenda, sumaron a la bolsa, iniciaron la compra, eligieron la entrega, tocaron pagar, pasaron a pagar, pagaron), dónde se quedaron y por qué no pudieron (datos, stock, envío, cupón, pago rechazado, volvió de Mercado Pago sin pagar…), por canal y por campaña (`utm_campaign`). También lista los pedidos sin pagar, para escribirles. Cada persona cuenta una vez por día y navegador, con un código al azar; las filas (tabla `visitas`) se borran a los 400 días. En Meta y Google salen dos eventos nuevos: `QuisoPagar` / `quiso_pagar` y `NoPudoPagar` / `no_pudo_pagar` (con el `motivo`).
+
 ## Conectar Lince (Dragonfish, de Zoo Logic)
 
 El local manda: la tienda toma stock (y si querés, precios) de Dragonfish y lo cruza por **Artículo + Color + Talle** con el campo *Artículo* de cada producto (ya viene cargado desde Tiendanube, ej. `S27VE66`). Las ventas web pagadas se descuentan hasta que se marcan como cargadas en Lince, para no vender dos veces la misma prenda.
