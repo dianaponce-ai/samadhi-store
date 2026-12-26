@@ -961,7 +961,7 @@ async function viewEmails() {
 }
 
 // ── Carritos ─────────────────────────────────────────────
-const CART_ST = { active: ['Esperando', 's-pending_payment'], converted: ['Compró', 's-delivered'], expired: ['Vencida', 's-cancelled'], empty: ['Vaciada', 's-cancelled'] };
+const CART_ST = { active: ['Esperando', 's-pending_payment'], converted: ['Compró', 's-delivered'], awaiting_payment: ['Esperando el pago', 's-pending_payment'], unpaid: ['No pagó', 's-cancelled'], expired: ['Vencida', 's-cancelled'], empty: ['Vaciada', 's-cancelled'] };
 async function viewCarts() {
   const d = await api('/carts');
   $('#view').innerHTML = `

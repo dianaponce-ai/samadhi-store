@@ -672,7 +672,10 @@ admin.get('/stats', (req, res) => {
     const m = match(i), pid = i.product_id || m?.id || null;
     byId.get(i.order_id)?.items.push({ ...i, product_id: pid, name: m?.name || prettyName(i.name), image: (i.image || m?.image || '').replace(/-1024-1024\.webp$/, '-320-0.webp'), categories: cats.get(pid) || [] });
   }
-  const carts = all('SELECT created_at, updated_at, status, reminders, subtotal FROM carts');
+  // Recuperado es el que se pagó: una bolsa que quedó en un pedido sin pagar no suma.
+  const carts = all(`SELECT c.created_at, c.updated_at, c.reminders, c.subtotal,
+      CASE WHEN c.status = 'converted' AND o.id IS NOT NULL AND o.paid_at IS NULL THEN 'unpaid' ELSE c.status END AS status
+    FROM carts c LEFT JOIN orders o ON o.id = c.order_id`);
   res.json(computeStats({ orders, carts, from: r.from, to: r.to }));
 });
 

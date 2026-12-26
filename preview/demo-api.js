@@ -11,6 +11,9 @@ const PAY = { approved: 'Aprobado', pending: 'Pendiente', rejected: 'Rechazado',
 const ROLES = { admin: 'Administrador', manager: 'Gerente de tienda' };
 const PAID = ['paid', 'preparing', 'ready_pickup', 'shipped', 'delivered'];
 
+// Igual que en server/lib/carts.js.
+const cartState = (status, o) => (status !== 'converted' || !o || o.paid_at ? status : o.status === 'pending_payment' ? 'awaiting_payment' : 'unpaid');
+
 class ApiError extends Error { constructor(status, message, data) { super(message); this.status = status; this.data = { error: message, ...(data || {}) }; } }
 const fail = (status, msg, data) => { throw new ApiError(status, msg, data); };
 const sqlDate = (d = new Date()) => d.toISOString().slice(0, 19).replace('T', ' ');
@@ -742,7 +745,7 @@ function adminRoute(method, path, q, b, raw) {
     const catName = new Map(S.categories.map((c) => [c.id, c.name]));
     const pcat = new Map(S.products.map((p) => [p.id, p.categories.map((id) => catName.get(id)).filter(Boolean)]));
     const orders = S.orders.map((o) => ({ ...o, provincia: o.shipping_address?.provincia || '', items: o.items.map((i) => ({ ...i, categories: pcat.get(i.product_id) || [] })) }));
-    return window.__STATS.computeStats({ orders, carts: S.carts, from: q.get('from'), to: q.get('to') });
+    return window.__STATS.computeStats({ orders, carts: S.carts.map((c) => ({ ...c, status: cartState(c.status, S.orders.find((x) => x.id === c.order_id)) })), from: q.get('from'), to: q.get('to') });
   }
   // ── Lince (simulado) ──
   if (path === '/lince' && method === 'GET') {
@@ -803,7 +806,7 @@ function adminRoute(method, path, q, b, raw) {
   if (path === '/carts') {
     const rows = S.carts.slice().sort((a, z) => (a.updated_at < z.updated_at ? 1 : -1)).map((c) => {
       const cx = cartMailCtx(S, c); const o = c.order_id && S.orders.find((x) => x.id === c.order_id);
-      return { id: c.id, email: c.email, name: c.name, items: cx.cart.items, subtotal: cx.cart.total, status: c.status, reminders: c.reminders, last_reminder_at: c.last_reminder_at, order: o ? { id: o.id, number: o.number } : null, created_at: c.created_at, updated_at: c.updated_at };
+      return { id: c.id, email: c.email, name: c.name, items: cx.cart.items, subtotal: cx.cart.total, status: cartState(c.status, o), reminders: c.reminders, last_reminder_at: c.last_reminder_at, order: o ? { id: o.id, number: o.number } : null, created_at: c.created_at, updated_at: c.updated_at };
     });
     const by = (st) => rows.filter((c) => c.status === st);
     return { rows, stats: { active: by('active').length, reminded: rows.filter((c) => c.reminders > 0).length, recovered: rows.filter((c) => c.status === 'converted' && c.reminders > 0).length, activeValue: by('active').reduce((a, c) => a + c.subtotal, 0) } };

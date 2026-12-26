@@ -75,7 +75,16 @@ export function cartItems(c) {
   }).filter(Boolean);
 }
 
+/** Estado para el panel: una bolsa que pasó a pedido ('converted' en la base) sólo es una compra si ese pedido se pagó. */
+export function cartState(status, order) {
+  if (status !== 'converted' || !order || order.paid_at) return status;
+  return order.status === 'pending_payment' ? 'awaiting_payment' : 'unpaid';
+}
+
 export function listCarts() {
   return all('SELECT id, email, name, items, subtotal, status, reminders, last_reminder_at, order_id, created_at, updated_at FROM carts ORDER BY updated_at DESC LIMIT 200')
-    .map((c) => ({ ...c, items: cartItems(c), order: c.order_id ? get('SELECT id, number FROM orders WHERE id = ?', c.order_id) : null }));
+    .map((c) => {
+      const o = c.order_id ? get('SELECT id, number, status, paid_at FROM orders WHERE id = ?', c.order_id) : null;
+      return { ...c, status: cartState(c.status, o), items: cartItems(c), order: o && { id: o.id, number: o.number } };
+    });
 }
