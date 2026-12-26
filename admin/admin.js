@@ -578,8 +578,8 @@ async function viewBanners(editId = null) {
 }
 
 // ── Importar ─────────────────────────────────────────────
-/** Lee el CSV de clientas que exporta Tiendanube (separado por ";", a veces en Latin-1) y lo pasa al formato del importador. */
-function tnCustomersCsv(buf) {
+/** Lee un CSV de Tiendanube (separado por ";", a veces en Latin-1): devuelve los encabezados normalizados y las filas. */
+function tnCsvRows(buf) {
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1252').decode(buf); }
   text = text.replace(/^\uFEFF/, '');
@@ -593,20 +593,69 @@ function tnCustomersCsv(buf) {
     else cell += ch;
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
-  const norm = (h) => h.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const norm = (h) => String(h || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const head = (rows.shift() || []).map(norm);
   const col = (...names) => head.findIndex((h) => names.includes(h));
+  return { head, rows: rows.filter((r) => r.some((c) => String(c).trim())), col, norm };
+}
+const tnDate = (s) => { const m = String(s || '').match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? `${m[3]}-${m[2]}-${m[1]}T${m[4] || '12'}:${m[5] || '00'}:${m[6] || '00'}-03:00` : undefined; };
+
+/** Clientas: el archivo de Clientes → Exportar. */
+function tnCustomersCsv({ rows, col, norm }) {
   const ix = { name: col('nombre y apellido', 'nombre'), email: col('e-mail', 'email'), phone: col('telefono'), date: col('fecha'), mkt: col('marketing') };
-  if (ix.email < 0) throw new Error('Ese archivo no parece la lista de clientas de Tiendanube (no tiene la columna E-mail).');
-  const isoDate = (s) => { const m = String(s || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}T12:00:00Z` : undefined; };
   return rows.filter((r) => String(r[ix.email] || '').includes('@')).map((r) => {
     const mk = ix.mkt >= 0 ? norm(r[ix.mkt] || '') : '';
     return {
       email: r[ix.email].trim(), name: ix.name >= 0 ? (r[ix.name] || '').trim() : '', phone: ix.phone >= 0 ? (r[ix.phone] || '').trim() : '',
-      created_at: ix.date >= 0 ? isoDate(r[ix.date]) : undefined,
+      created_at: ix.date >= 0 ? tnDate(r[ix.date]) : undefined,
       ...(mk === 'suscripto' ? { accepts_marketing: true } : mk === 'desuscripto' ? { accepts_marketing: false } : {}),
     };
   });
+}
+
+/** Ventas: el archivo de Ventas → Exportar. Una fila por prenda; los datos de la venta vienen en su primera fila. */
+function tnOrdersCsv({ rows, col, norm }) {
+  const c = (n) => col(n);
+  const ix = {
+    num: c('numero de orden'), email: c('email'), date: c('fecha'), st: c('estado de la orden'), pay: c('estado del pago'), ful: c('estado del envio'),
+    sub: c('subtotal de productos'), ship: c('costo de envio'), total: c('total'), name: c('nombre del comprador'), dni: c('dni / cuit'), phone: c('telefono'),
+    calle: c('direccion'), nro: c('numero'), piso: c('piso'), loc: c('localidad'), city: c('ciudad'), cp: c('codigo postal'), prov: c('provincia o estado'),
+    medio: c('medio de envio'), gw: c('medio de pago'), cupon: c('cupon de descuento'), notes: c('notas del comprador'), cuotas: c('cantidad de cuotas'),
+    pname: c('nombre del producto'), pprice: c('precio del producto'), pqty: c('cantidad del producto'),
+  };
+  const v = (r, k) => (ix[k] >= 0 ? String(r[ix[k]] ?? '').trim() : '');
+  const ST = { abierta: 'open', cerrada: 'closed', cancelada: 'cancelled', archivada: 'archived' };
+  const PAY = { recibido: 'paid', pagado: 'paid', pendiente: 'pending', autorizado: 'authorized', 'parcialmente reembolsado': 'partially_refunded', reembolsado: 'refunded', rechazado: 'voided', cancelado: 'voided', anulado: 'voided' };
+  const FUL = { entregado: 'delivered', enviado: 'shipped', despachado: 'shipped' };
+  const byNum = new Map();
+  for (const r of rows) {
+    const num = v(r, 'num').replace(/^#/, '');
+    if (!num) continue;
+    let o = byNum.get(num);
+    if (!o) { o = { number: num, products: [] }; byNum.set(num, o); }
+    if (v(r, 'date') && !o.created_at) {
+      const medio = v(r, 'medio'), pickup = /retir|samadhi style/i.test(medio);
+      Object.assign(o, {
+        created_at: tnDate(v(r, 'date')), status: ST[norm(v(r, 'st'))] || 'open',
+        payment: { status: PAY[norm(v(r, 'pay'))] || 'pending', gateway: /mercado/i.test(v(r, 'gw')) ? 'mercado-pago' : /transfer|deposito/i.test(norm(v(r, 'gw'))) ? 'offline' : v(r, 'gw'), installments: Number(v(r, 'cuotas')) || 1 },
+        fulfillment: { status: FUL[norm(v(r, 'ful'))] || 'unpacked', preference: { type: pickup ? 'pickup' : 'delivery', option: medio, shipping_cost: Number(v(r, 'ship')) || 0,
+          delivery_address: { street: v(r, 'calle'), number: v(r, 'nro'), floor: v(r, 'piso'), locality: v(r, 'loc') || v(r, 'city'), city: v(r, 'city'), zipcode: v(r, 'cp'), province: v(r, 'prov') } } },
+        subtotal: Number(v(r, 'sub')) || 0, total: Number(v(r, 'total')) || 0,
+        consumer: { email: v(r, 'email'), first_name: v(r, 'name'), phone_number: v(r, 'phone'), id_document: v(r, 'dni') },
+        discounts: v(r, 'cupon') ? { coupon: { codes: [v(r, 'cupon')] } } : undefined, remarks: v(r, 'notes'),
+      });
+    }
+    if (v(r, 'pname')) o.products.push({ title: v(r, 'pname'), unit_price: Number(v(r, 'pprice')) || 0, quantity: Number(v(r, 'pqty')) || 1 });
+  }
+  return [...byNum.values()].filter((o) => o.created_at);
+}
+
+/** El archivo que exporta Tiendanube: clientas o ventas, según sus columnas. */
+function tnFileData(buf) {
+  const csv = tnCsvRows(buf);
+  if (csv.col('numero de orden') >= 0) return { customers: [], orders: tnOrdersCsv(csv), kind: 'ventas' };
+  if (csv.col('e-mail', 'email') >= 0) return { customers: tnCustomersCsv(csv), orders: [], kind: 'clientas' };
+  throw new Error('Ese archivo no parece una exportación de clientas o de ventas de Tiendanube.');
 }
 function viewImport() {
   $('#view').innerHTML = `
@@ -620,8 +669,8 @@ function viewImport() {
     <div class="card form" style="max-width:640px;margin-top:18px"><h2>Clientas y ventas de Tiendanube</h2>
       <p>Pegá acá los datos de clientas y ventas leídos del administrador de Tiendanube. Se puede repetir: las clientas se cruzan por email y las ventas por número (quedan como TN-1053). Las ventas importadas no mandan emails, no tocan el stock y no se cancelan solas.</p>
       <div id="tnsum" class="small muted"></div>
-      <label class="fl"><span>Archivo de clientas de Tiendanube (CSV)</span><input id="tncsv" type="file" accept=".csv,text/csv"></label>
-      <div class="small muted" style="margin:-4px 0 8px">Es el archivo de <b>Clientes → Exportar</b> que Tiendanube manda por mail. Si no, pegá los datos abajo.</div>
+      <label class="fl"><span>Archivo de clientas o de ventas de Tiendanube (CSV)</span><input id="tncsv" type="file" accept=".csv,text/csv"></label>
+      <div class="small muted" style="margin:-4px 0 8px">Es el archivo de <b>Clientes → Exportar</b> o de <b>Ventas → Exportar</b> que Tiendanube manda por mail. Subí primero el de clientas. Si no, pegá los datos abajo.</div>
       <label class="fl"><span>Datos</span><textarea id="tnjson" rows="6" placeholder='{"customers":[…],"orders":[…]}'></textarea></label>
       <div class="actions"><button class="btn primary" id="tnimp">Importar clientas y ventas</button></div>
       <div id="tnres"></div>
@@ -637,8 +686,8 @@ function viewImport() {
     let data;
     const f = $('#tncsv').files?.[0];
     if (f) {
-      try { data = { customers: tnCustomersCsv(await f.arrayBuffer()), orders: [] }; } catch (err) { return toast(err.message, true); }
-      if (!data.customers.length) return toast('El archivo no tiene clientas con email.', true);
+      try { data = tnFileData(await f.arrayBuffer()); } catch (err) { return toast(err.message, true); }
+      if (!data.customers.length && !data.orders.length) return toast(`El archivo no tiene ${data.kind} para importar.`, true);
     } else {
       try { data = JSON.parse($('#tnjson').value); } catch { return toast('Elegí el archivo de clientas o pegá los datos.', true); }
     }
