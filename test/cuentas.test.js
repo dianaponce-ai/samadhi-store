@@ -107,6 +107,18 @@ test('foto y cumpleaños', async () => {
   assert.equal((await call('/api/auth/session', 'GET', null, cookie)).data.customer.birthday, '03-09');
 });
 
+test('una persona del equipo recupera su clave desde el panel', async () => {
+  const before = (await call('/api/auth/login', 'POST', { email: 'admin@prueba.com', password: 'clave-de-prueba-123' })).cookie;
+  assert.equal((await call('/api/auth/forgot', 'POST', { email: 'admin@prueba.com' })).status, 200);
+  const token = lastToken('staff');
+  const { html } = db.get("SELECT html FROM email_log WHERE template = 'password_reset' AND to_email = 'admin@prueba.com' ORDER BY id DESC LIMIT 1");
+  assert.ok(html.includes(`http://localhost/admin/?reset=${token}`), 'el link abre el panel');
+  assert.equal((await call('/api/auth/reset', 'POST', { token, password: 'clave-de-prueba-456' })).data.type, 'staff');
+  assert.equal((await call('/api/admin/me', 'GET', null, before)).status, 401, 'se cierran las sesiones abiertas');
+  assert.equal((await call('/api/auth/reset', 'POST', { token, password: 'clave-de-prueba-789' })).status, 400, 'el link sirve una sola vez');
+  assert.equal((await call('/api/auth/login', 'POST', { email: 'admin@prueba.com', password: 'clave-de-prueba-456' })).data.type, 'staff');
+});
+
 test('cambio de clave: la propia, la de una clienta y la de otro usuario del panel', async () => {
   const a = await call('/api/auth/login', 'POST', { email: 'vieja@prueba.com', password: 'mi-clave-propia' });
   const b = await call('/api/auth/login', 'POST', { email: 'vieja@prueba.com', password: 'mi-clave-propia' });
@@ -115,7 +127,7 @@ test('cambio de clave: la propia, la de una clienta y la de otro usuario del pan
   assert.equal((await call('/api/account/orders', 'GET', null, b.cookie)).status, 401, 'los demás se cierran');
 
   const X = { 'x-samadhi-admin': '1' };
-  const admin = (await call('/api/auth/login', 'POST', { email: 'admin@prueba.com', password: 'clave-de-prueba-123' })).cookie;
+  const admin = (await call('/api/auth/login', 'POST', { email: 'admin@prueba.com', password: 'clave-de-prueba-456' })).cookie;
   await call('/api/admin/users', 'POST', { email: 'gerente@prueba.com', name: 'Gerente', role: 'manager', password: 'clave-gerente-1' }, admin, X);
   const ger = (await call('/api/auth/login', 'POST', { email: 'gerente@prueba.com', password: 'clave-gerente-1' })).cookie;
   const users = (await call('/api/admin/users', 'GET', null, admin)).data.users;

@@ -845,7 +845,7 @@ function renderAccount() {
     $('#acct').innerHTML = h(act ? 'Activá tu cuenta' : forgot ? 'Olvidé mi contraseña' : 'Elegí tu contraseña') + `<div class="dbody"><form class="co" id="${forgot ? 'forgotForm' : 'resetForm'}" novalidate>
       ${acct.sent ? `<div class="notice-ok">${esc(acct.sent)}</div>` : `<p class="note">${act ? 'Si ya compraste en Samadhi, tu cuenta ya está creada. Escribí el email con el que compraste y te mandamos un link para elegir tu contraseña y ver tus compras.' : forgot ? 'Escribí tu email y te mandamos un link para elegir una contraseña nueva.' : 'Al menos 10 caracteres. Con ella entrás a tu cuenta de ahora en más.'}</p>`}
       ${alert}
-      ${acct.sent ? '' : forgot ? fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"', acct.email) : fl('password', 'Contraseña', 'type="password" autocomplete="new-password"')}
+      ${acct.sent ? '' : forgot ? fl('email', 'Email', 'type="email" autocomplete="username" inputmode="email"', acct.email) : flPass('autocomplete="new-password"')}
       ${acct.sent ? '' : `<button class="btn solid wide" type="submit" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Un momento…' : forgot ? 'Mandarme el link' : 'Guardar y entrar'}</button>`}
       <button class="link-btn" type="button" data-av="login" style="justify-self:center">Volver a ingresar</button>
     </form></div>`;

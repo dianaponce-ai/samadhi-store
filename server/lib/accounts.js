@@ -32,12 +32,13 @@ function tooMany(kind, userId) {
   const n = (since) => get('SELECT COUNT(*) AS n FROM password_resets WHERE kind = ? AND user_id = ? AND created_at > datetime(\'now\', ?)', kind, userId, since).n;
   return n('-2 minutes') > 0 || n('-1 day') >= 5;
 }
-const resetLink = (token) => `${config.publicUrl}/?reset=${token}`;
+// El equipo elige su clave en el panel; las clientas, en la tienda.
+const resetLink = (kind, token) => `${config.publicUrl}/${kind === 'staff' ? 'admin/' : ''}?reset=${token}`;
 
 /** Manda el link para elegir la clave (o activar la cuenta, si todavía no tiene). Devuelve el estado del envío, o null si ya se mandaron varios. */
 export async function sendAccessLink(kind, user, { hours = 1, limit = true } = {}) {
   if (limit && tooMany(kind, user.id)) return null;
-  const links = { reset: resetLink(issueToken(kind, user.id, hours)) };
+  const links = { reset: resetLink(kind, issueToken(kind, user.id, hours)) };
   const activate = kind === 'customer' && !user.password_hash;
   return sendTemplate(activate ? 'account_activate' : 'password_reset', user.email, { name: user.name, links, linkHours: hours }, { force: true });
 }

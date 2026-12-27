@@ -18,9 +18,29 @@
     <div class="brand"><span class="w">SAMADHI</span><span class="s">PANEL</span></div>
     <label class="fl"><span>Email</span><input id="lEmail" type="email" autocomplete="username" required></label>
     <div class="fl"><label for="lPass">Contraseña</label><div class="pw"><input id="lPass" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required><button class="pw-eye" type="button" data-eye aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="lPass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="off" d="M4 4l16 16"/></svg></button></div></div>
+    <p class="login-ok" id="lOk" role="status" hidden></p>
     <p class="err" id="lErr" role="alert"></p>
     <button class="btn primary" type="submit">Entrar</button>
+    <button class="login-link" type="button" data-login="forgotForm">¿Olvidaste tu contraseña?</button>
     <p class="hint" id="lHint" hidden>Todavía no hay usuarios. Creá el primero con <code>npm run create-admin</code> o completando ADMIN_EMAIL y ADMIN_PASSWORD en el archivo .env.</p>
+  </form>
+  <form id="forgotForm" class="login-box" novalidate hidden>
+    <div class="brand"><span class="w">SAMADHI</span><span class="s">PANEL</span></div>
+    <h1>Olvidé mi contraseña</h1>
+    <p class="hint" id="fText">Escribí el email con el que entrás al panel y te mandamos un link para elegir una contraseña nueva.</p>
+    <p class="login-ok" id="fOk" role="status" hidden></p>
+    <label class="fl" id="fField"><span>Email</span><input id="fEmail" type="email" autocomplete="username" required></label>
+    <p class="err" id="fErr" role="alert"></p>
+    <button class="btn primary" type="submit" id="fSend">Mandarme el link</button>
+    <button class="login-link" type="button" data-login="loginForm">Volver a ingresar</button>
+  </form>
+  <form id="resetForm" class="login-box" novalidate hidden>
+    <div class="brand"><span class="w">SAMADHI</span><span class="s">PANEL</span></div>
+    <h1>Elegí tu contraseña</h1>
+    <div class="fl"><label for="rPass">Contraseña nueva</label><div class="pw"><input id="rPass" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" aria-describedby="rHelp" required><button class="pw-eye" type="button" data-eye aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="rPass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="off" d="M4 4l16 16"/></svg></button></div><span class="help" id="rHelp">Al menos 10 caracteres.</span></div>
+    <p class="err" id="rErr" role="alert"></p>
+    <button class="btn primary" type="submit" id="rSave">Guardar contraseña</button>
+    <button class="login-link" type="button" data-login="forgotForm">Pedir otro link</button>
   </form>
 </div>
 
