@@ -15,9 +15,12 @@ const { mpKeys } = await import('./lib/mp-keys.js');
 const { correoKeys } = await import('./lib/correo-keys.js');
 const { app } = await import('./app.js');
 const { startJobs } = await import('./lib/jobs.js');
+const { emailsLimitados } = await import('./integrations/resend.js');
 const { startLince } = await import('./integrations/dragonfish.js');
 
-startJobs();
+// En una copia de prueba (EMAILS_SOLO_A) no corren los recordatorios ni las promociones: eso lo hace la tienda en uso.
+if (emailsLimitados()) console.log('· Copia de prueba: los emails sólo salen a EMAILS_SOLO_A y no corren las tareas automáticas.');
+else startJobs();
 startLince();
 app.listen(config.port, () => {
   console.log(`Samadhi Style en ${config.publicUrl} (puerto ${config.port})`);
