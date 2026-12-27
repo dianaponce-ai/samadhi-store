@@ -44,20 +44,74 @@ async function showLogin() {
   $('#lEmail').focus();
 }
 // Ojito: muestra u oculta la contraseña.
-function showPass(on) {
-  const b = $('#loginForm [data-eye]');
-  $('#lPass').type = on ? 'text' : 'password';
+function showPass(input, on) {
+  const b = $('[data-eye]', input.parentElement);
+  input.type = on ? 'text' : 'password';
   b.setAttribute('aria-pressed', on);
   b.setAttribute('aria-label', on ? 'Ocultar contraseña' : 'Mostrar contraseña');
 }
-$('#loginForm [data-eye]').addEventListener('click', () => showPass($('#lPass').type === 'password'));
+$$('#login [data-eye]').forEach((b) => b.addEventListener('click', () => { const i = $('input', b.parentElement); showPass(i, i.type === 'password'); }));
+// Pantallas del ingreso: entrar, pedir el link por email y elegir la contraseña nueva.
+let resetToken = '';
+function loginView(id) {
+  $$('#login form').forEach((f) => (f.hidden = f.id !== id));
+  $$('#login .err').forEach((p) => (p.textContent = ''));
+  $$('#login .pw input').forEach((i) => { i.value = ''; showPass(i, false); });
+  $('#lOk').hidden = true;
+  if (id === 'forgotForm') {
+    $('#fOk').hidden = true;
+    for (const s of ['#fText', '#fField', '#fSend']) $(s).hidden = false;
+    $('#fEmail').value = $('#lEmail').value;
+  }
+  $(`#${id} input`).focus();
+}
+$$('#login [data-login]').forEach((b) => b.addEventListener('click', () => loginView(b.dataset.login)));
+async function authPost(path, body) {
+  const res = await fetch('/api/auth' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'No se pudo completar. Probá de nuevo.');
+  return data;
+}
+$('#forgotForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#fErr').textContent = '';
+  if (!$('#fEmail').value.trim() || !$('#fEmail').checkValidity()) { $('#fErr').textContent = 'Revisá el email.'; return; }
+  $('#fSend').disabled = true;
+  try {
+    const r = await authPost('/forgot', { email: $('#fEmail').value });
+    $('#fOk').textContent = r.message; $('#fOk').hidden = false;
+    for (const s of ['#fText', '#fField', '#fSend']) $(s).hidden = true;
+  } catch (err) { $('#fErr').textContent = err.message; }
+  $('#fSend').disabled = false;
+});
+$('#resetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#rErr').textContent = '';
+  $('#rSave').disabled = true;
+  try {
+    await authPost('/reset', { token: resetToken, password: $('#rPass').value });
+    resetToken = '';
+    await showLogin();
+    loginView('loginForm');
+    $('#lOk').textContent = 'Listo, ya podés entrar con tu contraseña nueva.'; $('#lOk').hidden = false;
+  } catch (err) { $('#rErr').textContent = err.message; }
+  $('#rSave').disabled = false;
+});
+// Link del email de recuperación: /admin/?reset=…
+function openReset() {
+  resetToken = new URLSearchParams(location.search).get('reset');
+  history.replaceState(null, '', location.pathname + location.hash);
+  $('#app').hidden = true; $('#login').hidden = false;
+  loginView('resetForm');
+}
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#lErr').textContent = '';
   try {
     await api('/login', { method: 'POST', body: { email: $('#lEmail').value, password: $('#lPass').value } });
     $('#lPass').value = '';
-    showPass(false);
+    showPass($('#lPass'), false);
+    $('#lOk').hidden = true;
     boot();
   } catch (err) { $('#lErr').textContent = err.message; }
 });
@@ -1914,4 +1968,5 @@ async function boot() {
   startAlarm();
 }
 window.__adminBoot = boot;
-if (!EMBED?.manualBoot) boot();
+if (!EMBED && /[?&]reset=./.test(location.search)) openReset();
+else if (!EMBED?.manualBoot) boot();
