@@ -13,6 +13,7 @@
     "import": "node --disable-warning=ExperimentalWarning scripts/import-tiendanube.js",
     "create-admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js",
     "download-images": "node --disable-warning=ExperimentalWarning scripts/download-images.js",
+    "migrar": "node --disable-warning=ExperimentalWarning scripts/migrar-desde-postgres.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "demo-users": "node --disable-warning=ExperimentalWarning scripts/demo-users.js",
     "build:demo": "node --disable-warning=ExperimentalWarning scripts/import-tiendanube.js && node --disable-warning=ExperimentalWarning scripts/build-preview.js dist/demo/index.html --standalone",

@@ -119,6 +119,16 @@ Es una app de Node con la base de datos en un archivo (`data/samadhi.db`). Sirve
 
 **Copias de seguridad:** guardá periódicamente `data/samadhi.db` y la carpeta `data/uploads`.
 
+### Mudarla a Hostinger
+
+Hace falta un plan con aplicaciones Node.js (Node 22.13 o más; elegí 22.x o 24.x). Comando de inicio: `npm start`. No usa `npm run build:vercel`.
+
+1. Variables: `PUBLIC_URL`, `NODE_ENV=production`, `DATA_DIR`, `SESSION_SECRET` (una clave larga nueva, que después no se cambia), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RESEND_API_KEY` y, sólo para la mudanza, `MIGRAR_DESDE`. No pongas `DATABASE_URL`: con esa variable la tienda seguiría conectada a la base vieja.
+2. `DATA_DIR` tiene que ser una carpeta **fuera** de `public_html` y `hbuilds`, porque Hostinger las pisa en cada publicación. Antes de cambiar el dominio, volvé a publicar y comprobá que los datos sigan ahí.
+3. `MIGRAR_DESDE` lleva **exactamente** el valor de `DATABASE_URL` de Vercel (no la *unpooled*): con esa dirección están cifradas las claves de Mercado Pago y MiCorreo, y la copia las pasa al servidor nuevo. Los registros avisan si alguna no se pudo leer. En el primer arranque se copia toda la base y se compara fila por fila; si algo no coincide, la tienda no arranca y no queda nada a medias. Neon sólo se lee. Los registros muestran cuántas filas se copiaron.
+4. El día del cambio de dominio, para traer lo último: frená la app, corré `MIGRAR_DESDE='postgres://…' npm run migrar -- "$DATA_DIR/samadhi.db" --reemplazar` y volvé a encenderla. La copia anterior queda guardada al lado. **Después del cambio no lo corras más**: reemplazaría los pedidos nuevos.
+5. Borrá `MIGRAR_DESDE` cuando termines. Si el dominio usa los DNS de Vercel, copiá antes todos los registros, incluidos los de email (`resend._domainkey`, `send`, `rsend`, `_dmarc`).
+
 ## Emails
 
 Se configuran en el panel → **Emails**: activar o desactivar cada uno, verlos, mandarte una prueba y ajustar los tiempos. Para que salgan de verdad, completá `SMTP_URL` en `.env` (sin eso quedan generados en el historial).

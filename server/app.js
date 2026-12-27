@@ -27,6 +27,13 @@ app.use((req, res, next) => {
   next();
 });
 
+// Lo mismo que vercel.json: el panel y la API no se indexan en buscadores, y los videos de portada quedan guardados un año.
+app.use((req, res, next) => {
+  if (/^\/(admin|api|pedido|pago-simulado)/.test(req.path)) res.set('X-Robots-Tag', 'noindex');
+  next();
+});
+app.use('/media', express.static(path.join(ROOT, 'public/media'), { maxAge: '365d', immutable: true }));
+
 app.use('/api/webhooks', express.json({ limit: '200kb' }), webhooks);
 app.use('/api/integrations/lince', express.json({ limit: '25mb' }), linceAgent);
 app.post('/api/admin/tryon/garments/:id', express.json({ limit: '4mb' }));
