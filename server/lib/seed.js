@@ -12,7 +12,7 @@ export async function seedDatabase({ log = () => {} } = {}) {
   // Con Turso y la base vacía: se arma todo en un archivo local y se copia de una vez (fila por fila tardaría muchísimo).
   if (remoteDb && get('SELECT COUNT(*) AS n FROM products').n === 0) {
     const file = path.join(tmpdir(), `samadhi-seed-${Date.now()}.db`);
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/TURSO_|LIBSQL_|DATABASE_URL|POSTGRES_|PG[A-Z]*$/.test(k)));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/TURSO_|LIBSQL_|DATABASE_URL|POSTGRES_|PG[A-Z]*$|^DB_(HOST|NAME)$/.test(k)));
     const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'scripts/seed-local.js')], { env: { ...env, DB_FILE: file, ADMIN_EMAIL: '', ADMIN_PASSWORD: '' }, stdio: 'inherit' });
     if (r.status !== 0) throw new Error('No se pudo armar el catálogo inicial.');
     const local = new DatabaseSync(file, { readOnly: true });

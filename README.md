@@ -119,15 +119,18 @@ Es una app de Node con la base de datos en un archivo (`data/samadhi.db`). Sirve
 
 **Copias de seguridad:** guardá periódicamente `data/samadhi.db` y la carpeta `data/uploads`.
 
-### Mudarla a Hostinger
+### Hostinger (con MySQL)
 
-Hace falta un plan con aplicaciones Node.js (Node 22.13 o más; elegí 22.x o 24.x). Comando de inicio: `npm start`. No usa `npm run build:vercel`.
+Con `DB_HOST`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` la tienda guarda todo en MySQL o MariaDB, incluidas las fotos subidas. El código sigue en SQL de SQLite y `server/lib/my-translate.js` lo pasa a MySQL.
 
-1. Variables: `PUBLIC_URL`, `NODE_ENV=production`, `DATA_DIR`, `SESSION_SECRET` (una clave larga nueva, que después no se cambia), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RESEND_API_KEY` y, sólo para la mudanza, `MIGRAR_DESDE`. No pongas `DATABASE_URL`: con esa variable la tienda seguiría conectada a la base vieja.
-2. `DATA_DIR` tiene que ser una carpeta **fuera** de `public_html` y `hbuilds`, porque Hostinger las pisa en cada publicación. Antes de cambiar el dominio, volvé a publicar y comprobá que los datos sigan ahí.
-3. `MIGRAR_DESDE` lleva **exactamente** el valor de `DATABASE_URL` de Vercel (no la *unpooled*): con esa dirección están cifradas las claves de Mercado Pago y MiCorreo, y la copia las pasa al servidor nuevo. Los registros avisan si alguna no se pudo leer. En el primer arranque se copia toda la base y se compara fila por fila; si algo no coincide, la tienda no arranca y no queda nada a medias. Neon sólo se lee. Los registros muestran cuántas filas se copiaron.
-4. El día del cambio de dominio, para traer lo último: frená la app, corré `MIGRAR_DESDE='postgres://…' npm run migrar -- "$DATA_DIR/samadhi.db" --reemplazar` y volvé a encenderla. La copia anterior queda guardada al lado. **Después del cambio no lo corras más**: reemplazaría los pedidos nuevos.
-5. Borrá `MIGRAR_DESDE` cuando termines. Si el dominio usa los DNS de Vercel, copiá antes todos los registros, incluidos los de email (`resend._domainkey`, `send`, `rsend`, `_dmarc`).
+1. En hPanel, crear una base MySQL y anotar nombre, usuario y contraseña.
+2. Agregar un sitio nuevo como aplicación web desde este repositorio: preset **Other**, Node 22.x o 24.x, sin comando de build ni carpeta de salida, archivo de entrada `inicio.cjs`. Primero en el dominio temporal.
+3. Variables: `DB_HOST=127.0.0.1` (`localhost` falla en Hostinger), `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `NODE_ENV=production`, `PUBLIC_URL`, `SESSION_SECRET` (una clave larga nueva, que después no se cambia: con ella se cifran las claves de cobro), `ADMIN_EMAIL`, `ADMIN_PASSWORD` y `RESEND_API_KEY`. No pongas `RESEND_API_KEY` hasta el cambio de dominio, para que la copia de prueba no mande emails a clientas.
+4. Sólo para la mudanza, `MIGRAR_DESDE` con **exactamente** el valor de `DATABASE_URL` de Vercel (no la *unpooled*): con esa dirección están cifradas las claves de Mercado Pago y MiCorreo. En el primer arranque se copia toda la base, se compara fila por fila y se pasan esas claves. Si algo no coincide, la tienda no arranca y MySQL queda como estaba. Neon sólo se lee.
+5. El día del cambio de dominio, para traer lo último: `MIGRAR_VEZ=2` y reiniciar (o `npm run migrar -- --reemplazar`). Si MySQL ya tiene pedidos propios, se niega.
+6. Al terminar, borrar `MIGRAR_DESDE` y `MIGRAR_VEZ`. Si el dominio usa los DNS de Vercel, copiar antes todos los registros, incluidos los de email (`resend._domainkey`, `send`, `rsend`, `_dmarc`).
+
+Pruebas contra MySQL: `TEST_MYSQL='{"host":"127.0.0.1","port":3306,"user":"…","password":"…"}' npm run test:mysql`.
 
 ## Emails
 

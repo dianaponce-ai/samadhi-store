@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { abrirBase } from './base.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'samadhi-test-'));
 const PORT = 3800 + Math.floor(Math.random() * 100);
@@ -162,8 +163,7 @@ test('transferencia: el comprobante se sube con el link del pedido y sólo lo ab
 
   // Con comprobante, la reserva no vence sola ni se le reclama a la clienta; sin comprobante, sí vence.
   const other = await buy('transferencia');
-  const { DatabaseSync } = await import('node:sqlite');
-  const d = new DatabaseSync(path.join(dir, 'samadhi.db'));
+  const d = abrirBase(path.join(dir, 'samadhi.db'));
   d.prepare("UPDATE orders SET created_at = datetime('now','-10 days') WHERE token IN (?, ?)").run(token, other.token);
   d.close();
   await json('/api/admin/emails/run', { method: 'POST', headers: H });
@@ -232,8 +232,7 @@ test('cuentas de cliente: registro, ingreso y mis pedidos', async () => {
 });
 
 test('emails: confirmaciones, carrito esperándote y olvidé mi contraseña', async () => {
-  const { DatabaseSync } = await import('node:sqlite');
-  const dbx = new DatabaseSync(path.join(dir, 'samadhi.db'));
+  const dbx = abrirBase(path.join(dir, 'samadhi.db'));
   const log = () => dbx.prepare('SELECT template, to_email, status FROM email_log ORDER BY id').all();
   const cat = (await json('/api/catalog')).data;
   const avail = cat.products.flatMap((p) => p.variants).filter((x) => x.stock > 0);
@@ -266,7 +265,7 @@ test('emails: confirmaciones, carrito esperándote y olvidé mi contraseña', as
 
   // Olvidé mi contraseña → email con link → nueva contraseña.
   await json('/api/auth/forgot', { method: 'POST', body: { email: 'cliente@samadhistyle.com.ar' } });
-  const reset = dbx.prepare("SELECT token FROM password_resets ORDER BY rowid DESC LIMIT 1").get().token;
+  const reset = dbx.prepare("SELECT token FROM password_resets WHERE kind = 'customer' AND used = 0 AND user_id = (SELECT id FROM customers WHERE email = 'cliente@samadhistyle.com.ar') ORDER BY created_at DESC LIMIT 1").get().token;
   assert.equal((await json('/api/auth/reset', { method: 'POST', body: { token: reset, password: 'otra-clave-nueva' } })).status, 200);
   assert.equal((await json('/api/auth/login', { method: 'POST', body: { email: 'cliente@samadhistyle.com.ar', password: 'otra-clave-nueva' } })).data.type, 'customer');
   dbx.close();

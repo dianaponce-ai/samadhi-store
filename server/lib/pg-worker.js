@@ -57,7 +57,7 @@ port.on('message', async (m) => {
     if (/^(COMMIT|ROLLBACK)\b/i.test(m.sql || '')) inTx = false;
     reply = { ok: false, error: e.message, code: e.code };
   }
-  port.postMessage(reply);
+  port.postMessage({ ...reply, id: m.id });
   Atomics.store(signal, 0, 1);
   Atomics.notify(signal, 0);
 });

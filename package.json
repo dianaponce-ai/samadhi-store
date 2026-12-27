@@ -15,6 +15,7 @@
     "download-images": "node --disable-warning=ExperimentalWarning scripts/download-images.js",
     "migrar": "node --disable-warning=ExperimentalWarning scripts/migrar-desde-postgres.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "test:mysql": "node --disable-warning=ExperimentalWarning scripts/probar-mysql.js",
     "demo-users": "node --disable-warning=ExperimentalWarning scripts/demo-users.js",
     "build:demo": "node --disable-warning=ExperimentalWarning scripts/import-tiendanube.js && node --disable-warning=ExperimentalWarning scripts/build-preview.js dist/demo/index.html --standalone",
     "probador:instalar": "node --disable-warning=ExperimentalWarning scripts/probador-instalar.js",
@@ -24,6 +25,7 @@
     "@vercel/functions": "^4.0.6",
     "express": "^5.1.0",
     "libsql": "^0.5.29",
+    "mysql2": "^3.27.0",
     "nodemailer": "6.10.1",
     "pg": "^8.23.1",
     "sharp": "^0.35.6"

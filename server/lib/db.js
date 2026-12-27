@@ -5,11 +5,14 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { config } from './config.js';
 import { openPg } from './pg-sync.js';
+import { openMysql } from './my-sync.js';
 
-// Dos formas de guardar los datos:
+// Formas de guardar los datos:
 // · Archivo local (data/samadhi.db): para un servidor con disco o para probar en la compu.
 // · Postgres (Neon): la base de la tienda en Vercel desde dic 2026. Se habla en SQL de SQLite y
 //   pg-translate.js lo pasa a Postgres; pg-sync.js mantiene la misma forma de uso (sin await).
+// · MySQL (Hostinger): igual que con Postgres, my-translate.js pasa cada consulta. Variables: DB_HOST, DB_NAME, DB_USER
+//   y DB_PASSWORD (DB_PORT si no es 3306), o la DATABASE_URL=mysql://… que carga hPanel. Si están, tienen prioridad sobre las demás bases.
 // · Turso (base en la nube, compatible con SQLite): para Vercel, donde el disco se borra en cada arranque.
 //   Se usa una réplica local en /tmp que lee rápido; las escrituras van directo a Turso.
 //   Variables: TURSO_DATABASE_URL y TURSO_AUTH_TOKEN (las agrega Vercel al conectar la base; también
@@ -21,11 +24,20 @@ const tursoToken = envEnding('TURSO_AUTH_TOKEN') || envEnding('LIBSQL_AUTH_TOKEN
 // Solo cuenta una dirección postgres:// (TURSO_DATABASE_URL también termina en _DATABASE_URL).
 const pgEnv = (suffix) => Object.entries(process.env).find(([k, v]) => (k === suffix || k.endsWith('_' + suffix)) && /^postgres(ql)?:\/\//i.test(String(v || '').trim()))?.[1]?.trim() || '';
 export const pgUrl = pgEnv('NEON_DATABASE_URL') || pgEnv('DATABASE_URL') || pgEnv('POSTGRES_URL');
-export const dbKind = pgUrl ? 'postgres' : tursoUrl ? 'turso' : 'archivo';
-/** Base en la nube (Neon o Turso): los datos no viven en el disco de la función. */
+const env = (k) => (process.env[k] || '').trim();
+function mysqlFromUrl() {
+  if (!/^mysql:\/\//i.test(env('DATABASE_URL'))) return null;
+  const u = new URL(env('DATABASE_URL'));
+  return { host: u.hostname, port: Number(u.port) || 3306, database: decodeURIComponent(u.pathname.slice(1)), user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) };
+}
+export const mysqlConn = env('DB_HOST') && env('DB_NAME')
+  ? { host: env('DB_HOST'), port: Number(env('DB_PORT')) || 3306, database: env('DB_NAME'), user: env('DB_USER'), password: process.env.DB_PASSWORD || '' } : mysqlFromUrl();
+export const dbKind = mysqlConn ? 'mysql' : pgUrl ? 'postgres' : tursoUrl ? 'turso' : 'archivo';
+/** Base en la nube (MySQL, Neon o Turso): los datos no viven en el disco de la función. */
 export const remoteDb = dbKind !== 'archivo';
 
 function openDb() {
+  if (mysqlConn) return openMysql(mysqlConn);
   if (pgUrl) return openPg(pgUrl);
   if (tursoUrl) {
     // Conexión directa a Turso (sin réplica): con las fotos guardadas en la base, la réplica bajaba
@@ -374,7 +386,7 @@ export function inlineSql(sql, params) {
   return sql.replace(/\?/g, () => lit(params[i++]));
 }
 export function runBatch(statements, chunk = 400) {
-  if (dbKind === 'postgres') return db.batch(statements);
+  if (db.batch) return db.batch(statements);
   if (dbKind !== 'turso') return tx(() => { for (const [sql, ...p] of statements) run(sql, ...p); });
   for (let k = 0; k < statements.length; k += chunk) {
     const body = statements.slice(k, k + chunk).map(([sql, ...p]) => inlineSql(sql, p).trim().replace(/;$/, '')).join(';\n');

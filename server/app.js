@@ -47,16 +47,34 @@ app.use('/api/account', express.json({ limit: '50kb' }), account);
 app.post('/api/tryon', express.json({ limit: '8mb' }));
 app.use('/api', express.json({ limit: '200kb' }), store);
 
+// En Vercel las fotos quedan en su red después del primer pedido. En un servidor propio se guardan en memoria
+// las últimas usadas (hasta 64 MB), para no traerlas de la base cada vez. Una foto no cambia: cada una tiene nombre propio.
+const photos = new Map();
+let photoBytes = 0;
+function storedPhoto(name) {
+  if (process.env.VERCEL) return readStoredFile(name);
+  let f = photos.get(name);
+  if (f) photos.delete(name); // se vuelve a poner al final: es la última usada
+  else {
+    f = readStoredFile(name);
+    if (!f || f.data.length > 4e6) return f;
+    photoBytes += f.data.length;
+  }
+  photos.set(name, f);
+  for (const [k, old] of photos) { if (photoBytes <= 64e6) break; photos.delete(k); photoBytes -= old.data.length; }
+  return f;
+}
+
 // Fotos subidas desde el panel: primero en la base, si no en el disco (instalaciones viejas).
 app.get('/uploads/*name', (req, res, next) => {
   const name = [].concat(req.params.name).join('/');
-  const f = readStoredFile(name);
+  const f = storedPhoto(name);
   if (!f) return next();
   res.set('Content-Type', f.type).set('Cache-Control', 'public, max-age=2592000, s-maxage=31536000, immutable').send(f.data);
 });
 // Las mismas fotos en JPEG, para los catálogos de Meta y Google (Meta no acepta WebP).
 app.get('/fotos/*name', async (req, res, next) => {
-  const f = readStoredFile([].concat(req.params.name).join('/').replace(/\.jpg$/, ''));
+  const f = storedPhoto([].concat(req.params.name).join('/').replace(/\.jpg$/, ''));
   if (!f) return next();
   try {
     const { default: sharp } = await import('sharp');
