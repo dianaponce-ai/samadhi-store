@@ -41,3 +41,16 @@ test('el aviso al equipo cubre a todas las direcciones con una sola promesa', as
   await sendTemplate('account_welcome', 'ana@prueba.com', { name: 'Ana' });
   assert.equal(bodies.at(-1).reply_to, 'uno@prueba.com');
 });
+
+test('EMAILS_SOLO_A: una copia de prueba no le escribe a nadie más', async () => {
+  const { resendBatch } = await import('../server/integrations/resend.js');
+  process.env.EMAILS_SOLO_A = 'Di@prueba.com';
+  try {
+    const antes = sent.length;
+    assert.match(await sendTemplate('account_welcome', 'clienta@prueba.com', { name: 'Ana' }), /^error: Copia de prueba/);
+    await assert.rejects(resendBatch({ apiKey: 'x', emails: [{ to: ['di@prueba.com'] }, { to: ['clienta@prueba.com'] }], idempotencyKey: 'k' }), /Copia de prueba/);
+    assert.equal(sent.length, antes);
+    assert.equal(await sendTemplate('account_welcome', 'di@prueba.com', { name: 'Di' }), 'enviado');
+    assert.equal(sent.length, antes + 1);
+  } finally { delete process.env.EMAILS_SOLO_A; }
+});

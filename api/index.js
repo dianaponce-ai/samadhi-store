@@ -27,7 +27,20 @@ function maybeRunJobs() {
   })());
 }
 
+// La tienda se mudó a Hostinger. Desde que esto se publica, la de Vercel sólo se puede mirar: no toma pedidos ni cambios y no
+// corre tareas, para que nada quede en la base vieja (el dominio tarda en cambiar para todas). Los avisos de Mercado Pago
+// reciben 503 y se repiten solos hasta que contesta la tienda nueva. Las vistas previas siguen funcionando igual.
+const MUDADA = process.env.VERCEL_ENV === 'production';
+
 export default function handler(req, res) {
+  if (MUDADA) {
+    const lee = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    if (lee && !req.url.startsWith('/api/cron')) return app(req, res);
+    res.statusCode = 503;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Retry-After', '600');
+    return res.end(JSON.stringify({ error: 'Estamos mejorando la tienda. Probá de nuevo en unos minutos.' }));
+  }
   // Vercel Cron (una vez por día) también dispara las tareas.
   if (req.url.startsWith('/api/cron')) {
     if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) { res.statusCode = 401; return res.end(); }
