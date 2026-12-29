@@ -1,0 +1,36 @@
+name: Publicar en Hostinger
+
+# Cada cambio en main se prueba y, si pasa, se publica en samadhistyle.com.ar.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-hostinger
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Armar el ZIP
+        run: git archive --format=zip -o "$RUNNER_TEMP/samadhi-store-${GITHUB_SHA::7}.zip" HEAD
+      - name: Publicar
+        env:
+          HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
+        run: node scripts/publicar-hostinger.js "$RUNNER_TEMP/samadhi-store-${GITHUB_SHA::7}.zip" "$(git log -1 --format=%s)"

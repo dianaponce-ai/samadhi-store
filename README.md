@@ -121,6 +121,8 @@ Es una app de Node con la base de datos en un archivo (`data/samadhi.db`). Sirve
 
 ### Hostinger (con MySQL)
 
+Cada cambio en `main` se publica solo: `.github/workflows/publicar.yml` corre las pruebas y sube la tienda con la API de Hostinger. Necesita el secreto `HOSTINGER_API_TOKEN` en GitHub (hPanel → API). Si las pruebas fallan, no se publica. Al publicar, la tienda se reinicia.
+
 Con `DB_HOST`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` la tienda guarda todo en MySQL o MariaDB, incluidas las fotos subidas. El código sigue en SQL de SQLite y `server/lib/my-translate.js` lo pasa a MySQL.
 
 1. En hPanel, crear una base MySQL y anotar nombre, usuario y contraseña.
